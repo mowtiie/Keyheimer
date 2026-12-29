@@ -90,7 +90,7 @@ After importing, confirm the fingerprint printed by GPG matches the one listed a
 Each release includes a detached `.asc` signature alongside the APK. Verify a downloaded release with:
 
 ```
-gpg --verify keyheimer-vX.X.apk.asc keyheimer-vX.X.apk
+gpg --verify Keyheimer-X.Y.apk.asc Keyheimer-X.Y.apk
 ```
 
 A valid signature looks like:
