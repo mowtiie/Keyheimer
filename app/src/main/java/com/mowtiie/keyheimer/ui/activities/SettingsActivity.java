@@ -262,6 +262,7 @@ public class SettingsActivity extends KeyheimerActivity {
 
                 if (password.length < 6) {
                     passwordInput.setError(getString(R.string.field_error_password_length));
+                    Arrays.fill(password, '\0');
                     Arrays.fill(confirmPassword, '\0');
                     return;
                 }
