@@ -1,12 +1,10 @@
 package com.mowtiie.keyheimer.ui.activities;
 
+import android.app.Dialog;
 import android.content.Context;
-import android.content.Intent;
 import android.content.SharedPreferences;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Bundle;
-import android.provider.Settings;
 import android.text.Editable;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -15,13 +13,14 @@ import android.widget.Toast;
 import androidx.activity.EdgeToEdge;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.DialogFragment;
+import androidx.preference.ListPreference;
 import androidx.preference.Preference;
 import androidx.preference.PreferenceFragmentCompat;
 import androidx.preference.PreferenceManager;
@@ -34,20 +33,22 @@ import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivitySettingsBinding;
-import com.mowtiie.keyheimer.scheduling.NotificationHelper;
 import com.mowtiie.keyheimer.data.SecretActions;
-import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
 import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
 import com.mowtiie.keyheimer.util.BackupManager;
+import com.mowtiie.keyheimer.util.BuildInfo;
 import com.mowtiie.keyheimer.util.PreferenceKeys;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 import com.mowtiie.keyheimer.util.ThemeUtil;
 
+import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.Arrays;
 import java.util.Date;
@@ -73,7 +74,7 @@ public class SettingsActivity extends KeyheimerActivity {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         }
 
-        setUpEdgeToEdgeInsets();
+        Views.applySystemBarInsets(binding.settingsRoot, binding.appBarLayout, binding.settingsContainer);
 
         if (savedInstanceState == null) {
             getSupportFragmentManager().beginTransaction()
@@ -82,18 +83,12 @@ public class SettingsActivity extends KeyheimerActivity {
         }
     }
 
-    private void setUpEdgeToEdgeInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.settingsRoot, (v, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            binding.appBarLayout.setPadding(bars.left, bars.top, bars.right, 0);
-            binding.settingsContainer.setPadding(0, 0, 0, bars.bottom);
-            return windowInsets;
-        });
-    }
-
     public static class SettingsFragment extends PreferenceFragmentCompat {
 
+        private static final int TAPS_FOR_EASTER_EGG = 7;
+
         private SecretDao secretDao;
+        private int versionTaps;
 
         private final ActivityResultLauncher<String> exportLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("application/json"), uri -> {
@@ -133,28 +128,14 @@ public class SettingsActivity extends KeyheimerActivity {
             setUpDynamicColorPreference();
             setUpBiometricPreference();
             setUpAppLockPreference();
-            setUpNotificationPreference();
-            setUpExactAlarmPreference();
             setUpBackupPreferences();
-            setUpAboutPreference();
+            setUpAboutPreferences();
             updateLockTimeoutEnabled();
-        }
-
-        private void setUpAboutPreference() {
-            Preference preference = findPreference(PreferenceKeys.KEY_ABOUT);
-            if (preference == null) {
-                return;
-            }
-            preference.setOnPreferenceClickListener(clicked -> {
-                startActivity(new Intent(requireContext(), AboutActivity.class));
-                return true;
-            });
         }
 
         @Override
         public void onResume() {
             super.onResume();
-            updateExactAlarmSummary();
             updateLockTimeoutEnabled();
             prefs().registerOnSharedPreferenceChangeListener(preferenceChangeListener);
         }
@@ -174,6 +155,62 @@ public class SettingsActivity extends KeyheimerActivity {
                 preference.setEnabled(false);
                 preference.setChecked(false);
                 preference.setSummary(R.string.preference_switch_dynamic_colors_summary_unsupported);
+            }
+        }
+
+        private void setUpAboutPreferences() {
+            Preference license = findPreference("app_license");
+            if (license != null) {
+                license.setOnPreferenceClickListener(clicked -> {
+                    showLicenseDialog();
+                    return true;
+                });
+            }
+
+            Preference version = findPreference("app_version");
+            if (version != null) {
+                version.setSummary(BuildInfo.versionName(requireContext()));
+                version.setOnPreferenceClickListener(clicked -> {
+                    if (++versionTaps == TAPS_FOR_EASTER_EGG) {
+                        Toast.makeText(requireContext(), R.string.app_easter_egg, Toast.LENGTH_SHORT).show();
+                    }
+                    return true;
+                });
+            }
+        }
+
+        private void showLicenseDialog() {
+            SecurityScreenUtil.show(requireContext(), new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(R.string.preference_app_license)
+                    .setIcon(R.drawable.ic_license)
+                    .setMessage(readLicenseFromAssets())
+                    .setPositiveButton(R.string.dialog_button_close, null));
+        }
+
+        private String readLicenseFromAssets() {
+            StringBuilder license = new StringBuilder();
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(
+                    requireContext().getAssets().open("license.txt"), StandardCharsets.UTF_8))) {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    license.append(line).append('\n');
+                }
+            } catch (IOException e) {
+                Toast.makeText(requireContext(), e.getMessage(), Toast.LENGTH_SHORT).show();
+            }
+            return license.toString();
+        }
+
+        /** The stock list preference dialog is an AppCompat one, without Material colors or FLAG_SECURE. */
+        @Override
+        public void onDisplayPreferenceDialog(@NonNull Preference preference) {
+            if (!(preference instanceof ListPreference)) {
+                super.onDisplayPreferenceDialog(preference);
+                return;
+            }
+            if (getChildFragmentManager().findFragmentByTag(ChoiceDialog.TAG) == null) {
+                ChoiceDialog.newInstance(preference.getKey())
+                        .show(getChildFragmentManager(), ChoiceDialog.TAG);
             }
         }
 
@@ -298,71 +335,6 @@ public class SettingsActivity extends KeyheimerActivity {
             preference.setEnabled(AppLockManager.getInstance().isLockConfigured(requireContext()));
         }
 
-        private void setUpNotificationPreference() {
-            Preference preference = findPreference(PreferenceKeys.KEY_NOTIFICATIONS);
-            if (preference == null) {
-                return;
-            }
-
-            preference.setOnPreferenceClickListener(preference1 -> {
-                Intent intent = new Intent();
-                intent.setAction(Settings.ACTION_APP_NOTIFICATION_SETTINGS);
-                intent.putExtra(Settings.EXTRA_APP_PACKAGE, requireContext().getPackageName());
-                startActivity(intent);
-                return true;
-            });
-
-            updateNotificationSummary();
-        }
-
-        private void updateNotificationSummary() {
-            Preference preference = findPreference(PreferenceKeys.KEY_NOTIFICATIONS);
-            if (preference == null) {
-                return;
-            }
-
-            boolean enabled = NotificationHelper.hasNotificationPermission(requireContext());
-            if (enabled) {
-                preference.setSummary(R.string.preference_notification_summary_enabled);
-            } else {
-                preference.setIcon(R.drawable.ic_warning);
-                preference.setSummary(R.string.preference_notification_summary_disabled);
-            }
-        }
-
-        private void setUpExactAlarmPreference() {
-            Preference preference = findPreference(PreferenceKeys.KEY_EXACT_ALARMS);
-            if (preference == null) {
-                return;
-            }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                preference.setEnabled(false);
-                preference.setSummary(R.string.preference_exact_alarms_summary_not_needed);
-                return;
-            }
-            preference.setOnPreferenceClickListener(clicked -> {
-                Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
-                intent.setData(Uri.parse("package:" + requireContext().getPackageName()));
-                startActivity(intent);
-                return true;
-            });
-            updateExactAlarmSummary();
-        }
-
-        private void updateExactAlarmSummary() {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                return;
-            }
-            Preference preference = findPreference(PreferenceKeys.KEY_EXACT_ALARMS);
-            if (preference == null) {
-                return;
-            }
-            boolean allowed = ReminderScheduler.canScheduleExactAlarms(requireContext());
-            preference.setSummary(allowed
-                    ? R.string.preference_exact_alarms_summary_allowed
-                    : R.string.preference_exact_alarms_summary_not_allowed);
-        }
-
         private SharedPreferences prefs() {
             return PreferenceManager.getDefaultSharedPreferences(requireContext());
         }
@@ -463,6 +435,41 @@ public class SettingsActivity extends KeyheimerActivity {
             if (isAdded()) {
                 Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
             }
+        }
+    }
+
+    public static class ChoiceDialog extends DialogFragment {
+
+        private static final String TAG = "choice_dialog";
+        private static final String ARG_KEY = "key";
+
+        static ChoiceDialog newInstance(String preferenceKey) {
+            Bundle args = new Bundle();
+            args.putString(ARG_KEY, preferenceKey);
+            ChoiceDialog dialog = new ChoiceDialog();
+            dialog.setArguments(args);
+            return dialog;
+        }
+
+        @NonNull
+        @Override
+        public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+            PreferenceFragmentCompat screen = (PreferenceFragmentCompat) requireParentFragment();
+            ListPreference preference = screen.findPreference(requireArguments().getString(ARG_KEY));
+            Dialog dialog = new MaterialAlertDialogBuilder(requireContext())
+                    .setTitle(preference.getTitle())
+                    .setSingleChoiceItems(preference.getEntries(),
+                            preference.findIndexOfValue(preference.getValue()), (choice, which) -> {
+                                String value = preference.getEntryValues()[which].toString();
+                                if (preference.callChangeListener(value)) {
+                                    preference.setValue(value);
+                                }
+                                choice.dismiss();
+                            })
+                    .setNegativeButton(R.string.dialog_button_cancel, null)
+                    .create();
+            SecurityScreenUtil.apply(dialog.getWindow(), requireContext());
+            return dialog;
         }
     }
 }

@@ -7,13 +7,13 @@
         android:icon="@drawable/ic_search"
         android:title="@string/menu_item_search"
         app:actionViewClass="androidx.appcompat.widget.SearchView"
-        app:showAsAction="collapseActionView|ifRoom" />
+        app:showAsAction="collapseActionView|always" />
 
     <item
         android:id="@+id/action_sort"
         android:icon="@drawable/ic_sort"
         android:title="@string/menu_item_sort"
-        app:showAsAction="ifRoom">
+        app:showAsAction="always">
         <menu>
             <group
                 android:id="@+id/group_sort"
@@ -44,9 +44,11 @@
         android:id="@+id/action_lock_now"
         android:icon="@drawable/ic_lock"
         android:title="@string/menu_item_lock_now"
-        app:showAsAction="never" />
+        app:showAsAction="always" />
 
     <item
         android:id="@+id/action_settings"
-        android:title="@string/menu_item_settings"/>
+        android:icon="@drawable/ic_settings"
+        android:title="@string/menu_item_settings"
+        app:showAsAction="always" />
 </menu>

@@ -16,10 +16,6 @@
         android:supportsRtl="true"
         android:theme="@style/Theme.Keyheimer" >
         <activity
-            android:name=".ui.activities.AboutActivity"
-            android:parentActivityName=".ui.activities.MainActivity"
-            android:exported="false" />
-        <activity
             android:name=".ui.activities.LockActivity"
             android:exported="false"
             android:launchMode="singleTask" />

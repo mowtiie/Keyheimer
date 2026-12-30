@@ -37,7 +37,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.color.MaterialColors;
-import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.mowtiie.keyheimer.R;
@@ -45,6 +44,7 @@ import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivityMainBinding;
+import com.mowtiie.keyheimer.scheduling.NotificationHelper;
 import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
 import com.mowtiie.keyheimer.ui.adapters.SecretAdapter;
 import com.mowtiie.keyheimer.ui.dialogs.VerifySecretBottomSheet;
@@ -52,7 +52,6 @@ import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
 import com.mowtiie.keyheimer.util.CrashReporter;
 import com.mowtiie.keyheimer.util.PreferenceKeys;
-import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -78,8 +77,8 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     private SecretActions actions;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
-            registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
-            });
+            registerForActivityResult(new ActivityResultContracts.RequestPermission(),
+                    granted -> updateReminderBanner());
 
     private final ActivityResultLauncher<Intent> crashSaveLauncher =
             registerForActivityResult(new ActivityResultContracts.StartActivityForResult(), result -> {
@@ -127,7 +126,6 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
 
         setUpEdgeToEdgeInsets();
         requestNotificationPermissionIfNeeded();
-        requestExactAlarmPermissionIfNeeded();
         // On recreation the sheet is restored by the fragment manager; showing it again would stack a second one.
         if (savedInstanceState == null) {
             handleVerifyIntent(getIntent());
@@ -188,23 +186,27 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
         }
     }
 
-    private void requestExactAlarmPermissionIfNeeded() {
-        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || ReminderScheduler.canScheduleExactAlarms(this)
-                || prefs.getBoolean(PreferenceKeys.KEY_EXACT_ALARM_PROMPT_DISMISSED, false)) {
-            return;
+    private void updateReminderBanner() {
+        Intent fix = null;
+        int message = 0;
+        if (!NotificationHelper.canShowReminders(this)) {
+            message = R.string.banner_notifications_blocked;
+            fix = new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName());
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+                && !ReminderScheduler.canScheduleExactAlarms(this)) {
+            message = R.string.banner_exact_alarms_blocked;
+            fix = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:" + getPackageName()));
         }
-        prefs.edit().putBoolean(PreferenceKeys.KEY_EXACT_ALARM_PROMPT_DISMISSED, true).apply();
-        SecurityScreenUtil.show(this, new MaterialAlertDialogBuilder(this)
-                .setIcon(R.drawable.ic_alarm)
-                .setTitle(R.string.dialog_title_request_alarm_permission)
-                .setMessage(R.string.dialog_message_request_alarm_permission)
-                .setPositiveButton(R.string.dialog_button_grant, (dialog, which) -> {
-                    Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM);
-                    intent.setData(Uri.parse("package:" + getPackageName()));
-                    startActivity(intent);
-                })
-                .setNegativeButton(R.string.dialog_button_dismiss, null));
+
+        binding.bannerReminders.setVisibility(fix == null ? View.GONE : View.VISIBLE);
+        if (fix != null) {
+            Intent target = fix;
+            binding.bannerRemindersText.setText(message);
+            binding.bannerRemindersFix.setText(R.string.banner_button_turn_on);
+            binding.bannerRemindersFix.setOnClickListener(v -> startActivity(target));
+        }
     }
 
     private void setUpEdgeToEdgeInsets() {
@@ -233,6 +235,7 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     @Override
     protected void onResume() {
         super.onResume();
+        updateReminderBanner();
         loadSecrets();
         invalidateOptionsMenu();
     }

@@ -76,6 +76,9 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         binding.toolbar.setTitle(editMode ? R.string.toolbar_edit : R.string.toolbar_create);
         binding.toolbar.setNavigationOnClickListener(v -> finish());
         setSupportActionBar(binding.toolbar);
+        if (getSupportActionBar() != null) {
+            getSupportActionBar().setDisplayHomeAsUpEnabled(true);
+        }
 
         setUpIntervalUnitDropdown();
         setUpReminderTimePicker();
