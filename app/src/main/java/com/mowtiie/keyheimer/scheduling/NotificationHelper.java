@@ -24,12 +24,14 @@ public final class NotificationHelper {
     private NotificationHelper() {
     }
 
-    static void showReminder(Context context, Secret secret) {
+    public static void showReminder(Context context, Secret secret) {
         ensureChannel(context);
 
         Intent verifyIntent = new Intent(context, MainActivity.class);
         verifyIntent.putExtra(MainActivity.EXTRA_VERIFY_SECRET_ID, secret.getId());
-        verifyIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        // Clears what is above the list, so there is never a second list or a sheet hidden under the lock.
+        verifyIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP
+                | Intent.FLAG_ACTIVITY_SINGLE_TOP);
 
         PendingIntent contentIntent = PendingIntent.getActivity(
                 context,

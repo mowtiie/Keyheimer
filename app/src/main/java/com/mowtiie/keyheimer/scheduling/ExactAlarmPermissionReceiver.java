@@ -7,12 +7,10 @@ import android.content.Intent;
 
 import androidx.preference.PreferenceManager;
 
-import com.mowtiie.keyheimer.data.Secret;
-import com.mowtiie.keyheimer.data.SecretDao;
+import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.PreferenceKeys;
 
-import java.util.List;
 
 public class ExactAlarmPermissionReceiver extends BroadcastReceiver {
 
@@ -32,12 +30,7 @@ public class ExactAlarmPermissionReceiver extends BroadcastReceiver {
         PendingResult result = goAsync();
         AppExecutors.getInstance().diskIO().execute(() -> {
             try {
-                List<Secret> secrets = new SecretDao(appContext).getAll();
-                for (Secret secret : secrets) {
-                    if (secret.isActive()) {
-                        ReminderScheduler.scheduleReminder(appContext, secret);
-                    }
-                }
+                new SecretActions(appContext).rescheduleAll(false);
             } finally {
                 result.finish();
             }

@@ -5,6 +5,7 @@ public final class PreferenceKeys {
     private PreferenceKeys() {
     }
 
+    public static final String KEY_SORT_ORDER = "pref_sort_order";
     public static final String KEY_THEME_MODE = "pref_theme_mode";
     public static final String KEY_THEME_CONTRAST = "pref_theme_contrast";
     public static final String KEY_DYNAMIC_COLOR = "pref_dynamic_color";

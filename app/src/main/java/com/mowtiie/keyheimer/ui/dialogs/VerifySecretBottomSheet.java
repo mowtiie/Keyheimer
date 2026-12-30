@@ -1,6 +1,5 @@
 package com.mowtiie.keyheimer.ui.dialogs;
 
-import android.content.Context;
 import android.content.Intent;
 import android.os.Build;
 import android.os.Bundle;
@@ -18,21 +17,24 @@ import androidx.annotation.Nullable;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
+import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.BottomSheetVerifySecretBinding;
-import com.mowtiie.keyheimer.scheduling.NotificationHelper;
-import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
+import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.ui.activities.AddEditSecretActivity;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.HashUtil;
-import com.mowtiie.keyheimer.util.IntervalConverter;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 
 import java.util.Arrays;
 
 public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
 
+    public static final String RESULT_CHECKED = "secret_checked";
+
     private static final String ARG_SECRET_ID = "secret_id";
+    private static final String STATE_FAILURES = "state_failures";
+    private static final String STATE_PASSED = "state_passed";
     private static final int FAILURES_BEFORE_RESET_OPTION = 3;
     private static final long SUCCESS_AUTO_CLOSE_DELAY_MS = 1500L;
 
@@ -46,10 +48,34 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
 
     private BottomSheetVerifySecretBinding binding;
     private SecretDao dao;
+    private SecretActions actions;
+    private boolean passed;
     private Secret secret;
     private int failureCount = 0;
     private final Handler autoCloseHandler = new Handler(Looper.getMainLooper());
     private final Runnable autoCloseRunnable = this::dismissAllowingStateLoss;
+
+    public String getSecretId() {
+        return requireArguments().getString(ARG_SECRET_ID);
+    }
+
+    @Override
+    public void onCreate(@Nullable Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        dao = new SecretDao(requireContext());
+        actions = new SecretActions(requireContext());
+        if (savedInstanceState != null) {
+            failureCount = savedInstanceState.getInt(STATE_FAILURES);
+            passed = savedInstanceState.getBoolean(STATE_PASSED);
+        }
+    }
+
+    @Override
+    public void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putInt(STATE_FAILURES, failureCount);
+        outState.putBoolean(STATE_PASSED, passed);
+    }
 
     @Override
     public void onStart() {
@@ -70,13 +96,17 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
     @Override
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
-        dao = new SecretDao(requireContext());
-
         binding.buttonVerify.setOnClickListener(v -> attemptVerify());
         binding.buttonDone.setOnClickListener(v -> dismiss());
         binding.buttonResetPassphrase.setOnClickListener(v -> openResetPassphrase());
 
-        loadSecret(requireArguments().getString(ARG_SECRET_ID));
+        if (failureCount >= FAILURES_BEFORE_RESET_OPTION) {
+            binding.buttonResetPassphrase.setVisibility(View.VISIBLE);
+        }
+        if (passed) {
+            showSuccessState();
+        }
+        loadSecret(getSecretId());
     }
 
     private void loadSecret(String secretId) {
@@ -101,7 +131,7 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         if (secret == null) {
             return;
         }
-        char[] attempt = charsOf(binding.inputPassphrase.getText());
+        char[] attempt = Views.charsOf(binding.inputPassphrase.getText());
         if (attempt.length == 0) {
             binding.tilPassphrase.setError(getString(R.string.field_error_passphrase_required));
             return;
@@ -122,6 +152,11 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
                 dao.updateCredentials(secretId, newSalt, newHash, HashUtil.DEFAULT_ITERATIONS);
             }
             Arrays.fill(attempt, '\0');
+            if (matched) {
+                actions.recordPass(secretId);
+            } else {
+                actions.recordMiss(secretId);
+            }
             AppExecutors.getInstance().mainThread(() -> handleResult(matched));
         });
     }
@@ -144,23 +179,15 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void onVerifySuccess() {
-        long nextTriggerAt = IntervalConverter.computeNextTriggerAt(
-                secret.getIntervalValue(), secret.getIntervalUnit(),
-                secret.getReminderHour(), secret.getReminderMinute());
-        String secretId = secret.getId();
-        Context appContext = requireContext().getApplicationContext();
+        passed = true;
+        notifyChecked();
+        showSuccessState();
+    }
 
-        AppExecutors.getInstance().diskIO().execute(() -> {
-            dao.recordSuccess(secretId, nextTriggerAt);
-            Secret updated = dao.getById(secretId);
-            AppExecutors.getInstance().mainThread(() -> {
-                if (updated != null && updated.isActive()) {
-                    ReminderScheduler.scheduleReminder(appContext, updated);
-                }
-                NotificationHelper.cancelReminder(appContext, secretId);
-                showSuccessState();
-            });
-        });
+    private void notifyChecked() {
+        if (isAdded()) {
+            getParentFragmentManager().setFragmentResult(RESULT_CHECKED, Bundle.EMPTY);
+        }
     }
 
     private void showSuccessState() {
@@ -174,8 +201,7 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
 
     private void onVerifyFailure() {
         failureCount++;
-        String secretId = secret.getId();
-        AppExecutors.getInstance().diskIO().execute(() -> dao.recordFailure(secretId));
+        notifyChecked();
 
         if (binding == null) {
             return;
@@ -194,15 +220,6 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         intent.putExtra(AddEditSecretActivity.EXTRA_SECRET_ID, secret.getId());
         startActivity(intent);
         dismiss();
-    }
-
-    private static char[] charsOf(Editable editable) {
-        if (editable == null || editable.length() == 0) {
-            return new char[0];
-        }
-        char[] chars = new char[editable.length()];
-        editable.getChars(0, editable.length(), chars, 0);
-        return chars;
     }
 
     @Override

@@ -35,7 +35,9 @@ import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivitySettingsBinding;
 import com.mowtiie.keyheimer.scheduling.NotificationHelper;
+import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
+import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
 import com.mowtiie.keyheimer.util.BackupManager;
@@ -256,8 +258,8 @@ public class SettingsActivity extends KeyheimerActivity {
 
             AlertDialog dialog = SecurityScreenUtil.show(requireContext(), builder);
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                char[] password = charsOf(passwordInput.getText());
-                char[] confirmPassword = charsOf(confirmInput.getText());
+                char[] password = Views.charsOf(passwordInput.getText());
+                char[] confirmPassword = Views.charsOf(confirmInput.getText());
                 Context appContext = requireContext().getApplicationContext();
 
                 if (password.length < 6) {
@@ -413,7 +415,7 @@ public class SettingsActivity extends KeyheimerActivity {
                     AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_export_no_secrets));
                     return;
                 }
-                try (OutputStream out = appContext.getContentResolver().openOutputStream(uri)) {
+                try (OutputStream out = appContext.getContentResolver().openOutputStream(uri, "wt")) {
                     if (out == null) {
                         throw new IOException("Unable to open output stream");
                     }
@@ -437,19 +439,14 @@ public class SettingsActivity extends KeyheimerActivity {
                     List<Secret> parsed = BackupManager.importFromJson(in);
                     List<Secret> imported = BackupManager.withoutDuplicates(secretDao.getAll(), parsed);
                     int skipped = parsed.size() - imported.size();
-                    secretDao.insertAll(imported);
-                    AppExecutors.getInstance().mainThread(() -> {
-                        for (Secret secret : imported) {
-                            if (secret.isActive()) {
-                                ReminderScheduler.scheduleReminder(appContext, secret);
-                            }
-                        }
-                        showToast(skipped == 0
-                                ? getResources().getQuantityString(
-                                        R.plurals.toast_import_successful, imported.size(), imported.size())
-                                : getResources().getQuantityString(
-                                        R.plurals.toast_import_skipped, skipped, imported.size(), skipped));
-                    });
+                    new SecretActions(appContext).importAll(imported);
+                    // Built from the app context: the screen may be gone by the time the import finishes.
+                    String message = skipped == 0
+                            ? appContext.getResources().getQuantityString(
+                                    R.plurals.toast_import_successful, imported.size(), imported.size())
+                            : appContext.getResources().getQuantityString(
+                                    R.plurals.toast_import_skipped, skipped, imported.size(), skipped);
+                    AppExecutors.getInstance().mainThread(() -> showToast(message));
                 } catch (Exception e) {
                     AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_import_failed));
                 }
@@ -466,15 +463,6 @@ public class SettingsActivity extends KeyheimerActivity {
             if (isAdded()) {
                 Toast.makeText(requireContext(), message, Toast.LENGTH_SHORT).show();
             }
-        }
-
-        private static char[] charsOf(Editable editable) {
-            if (editable == null || editable.length() == 0) {
-                return new char[0];
-            }
-            char[] chars = new char[editable.length()];
-            editable.getChars(0, editable.length(), chars, 0);
-            return chars;
         }
     }
 }

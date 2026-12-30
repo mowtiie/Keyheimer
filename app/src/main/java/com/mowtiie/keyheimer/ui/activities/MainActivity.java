@@ -30,6 +30,7 @@ import androidx.core.graphics.Insets;
 import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
+import androidx.fragment.app.Fragment;
 import androidx.preference.PreferenceManager;
 import androidx.recyclerview.widget.ItemTouchHelper;
 import androidx.recyclerview.widget.LinearLayoutManager;
@@ -41,6 +42,7 @@ import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
+import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivityMainBinding;
 import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
@@ -49,7 +51,6 @@ import com.mowtiie.keyheimer.ui.dialogs.VerifySecretBottomSheet;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
 import com.mowtiie.keyheimer.util.CrashReporter;
-import com.mowtiie.keyheimer.util.IntervalConverter;
 import com.mowtiie.keyheimer.util.PreferenceKeys;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 
@@ -61,6 +62,9 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
 
     public static final String EXTRA_VERIFY_SECRET_ID = "verify_secret_id";
 
+    private static final String STATE_QUERY = "state_query";
+    private static final String TAG_VERIFY_SHEET = "verify_secret";
+
     private enum SortOption {
         NAME_ASC, NAME_DESC, UPDATED_DESC, UPDATED_ASC, CREATED_DESC, CREATED_ASC
     }
@@ -71,6 +75,7 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     private List<Secret> allSecrets = new ArrayList<>();
     private String currentQuery = "";
     private SortOption currentSort = SortOption.NAME_ASC;
+    private SecretActions actions;
 
     private final ActivityResultLauncher<String> notificationPermissionLauncher =
             registerForActivityResult(new ActivityResultContracts.RequestPermission(), granted -> {
@@ -104,6 +109,13 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
         setSupportActionBar(binding.toolbar);
 
         dao = new SecretDao(this);
+        actions = new SecretActions(this);
+        currentSort = savedSort();
+        if (savedInstanceState != null) {
+            currentQuery = savedInstanceState.getString(STATE_QUERY, "");
+        }
+        getSupportFragmentManager().setFragmentResultListener(
+                VerifySecretBottomSheet.RESULT_CHECKED, this, (key, result) -> loadSecrets());
 
         binding.recyclerSecrets.setLayoutManager(new LinearLayoutManager(this));
         adapter = new SecretAdapter(this);
@@ -116,7 +128,10 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
         setUpEdgeToEdgeInsets();
         requestNotificationPermissionIfNeeded();
         requestExactAlarmPermissionIfNeeded();
-        handleVerifyIntent(getIntent());
+        // On recreation the sheet is restored by the fragment manager; showing it again would stack a second one.
+        if (savedInstanceState == null) {
+            handleVerifyIntent(getIntent());
+        }
         CrashReporter.showDialogIfPending(this, crashSaveLauncher);
     }
 
@@ -135,8 +150,32 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     }
 
     private void showVerifySheet(String secretId) {
+        Fragment current = getSupportFragmentManager().findFragmentByTag(TAG_VERIFY_SHEET);
+        if (current instanceof VerifySecretBottomSheet) {
+            VerifySecretBottomSheet sheet = (VerifySecretBottomSheet) current;
+            if (secretId.equals(sheet.getSecretId())) {
+                return;
+            }
+            sheet.dismiss();
+        }
         VerifySecretBottomSheet.newInstance(secretId)
-                .show(getSupportFragmentManager(), "verify_secret");
+                .show(getSupportFragmentManager(), TAG_VERIFY_SHEET);
+    }
+
+    @Override
+    protected void onSaveInstanceState(@NonNull Bundle outState) {
+        super.onSaveInstanceState(outState);
+        outState.putString(STATE_QUERY, currentQuery);
+    }
+
+    private SortOption savedSort() {
+        String saved = PreferenceManager.getDefaultSharedPreferences(this)
+                .getString(PreferenceKeys.KEY_SORT_ORDER, SortOption.NAME_ASC.name());
+        try {
+            return SortOption.valueOf(saved);
+        } catch (IllegalArgumentException e) {
+            return SortOption.NAME_ASC;
+        }
     }
 
     private void requestNotificationPermissionIfNeeded() {
@@ -304,6 +343,9 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
         SortOption selected = sortOptionForMenuItem(item.getItemId());
         if (selected != null) {
             currentSort = selected;
+            PreferenceManager.getDefaultSharedPreferences(this).edit()
+                    .putString(PreferenceKeys.KEY_SORT_ORDER, selected.name())
+                    .apply();
             item.setChecked(true);
             applyFilterAndSort();
             return true;
@@ -359,10 +401,8 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     }
 
     private void deleteSecretWithUndo(Secret secret) {
-        String secretId = secret.getId();
-        ReminderScheduler.cancelReminder(this, secretId);
         AppExecutors.getInstance().diskIO().execute(() -> {
-            dao.delete(secretId);
+            actions.delete(secret.getId());
             AppExecutors.getInstance().mainThread(() -> {
                 loadSecrets();
                 showUndoSnackbar(secret);
@@ -378,18 +418,11 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     }
 
     private void restoreSecret(Secret secret) {
-        if (secret.isActive() && secret.getNextTriggerAt() < System.currentTimeMillis()) {
-            secret.setNextTriggerAt(IntervalConverter.computeNextTriggerAt(
-                    secret.getIntervalValue(), secret.getIntervalUnit(),
-                    secret.getReminderHour(), secret.getReminderMinute()));
-        }
         AppExecutors.getInstance().diskIO().execute(() -> {
-            boolean restored = dao.restore(secret);
+            boolean restored = actions.restore(secret);
             AppExecutors.getInstance().mainThread(() -> {
                 if (!restored) {
                     Toast.makeText(this, R.string.toast_secret_save_failed, Toast.LENGTH_SHORT).show();
-                } else if (secret.isActive()) {
-                    ReminderScheduler.scheduleReminder(this, secret);
                 }
                 loadSecrets();
             });
@@ -400,27 +433,12 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
         String secretId = secret.getId();
         boolean activate = !secret.isActive();
         AppExecutors.getInstance().diskIO().execute(() -> {
-            Secret current = dao.getById(secretId);
-            Secret updated = null;
-            if (current != null) {
-                if (activate) {
-                    dao.activate(secretId, IntervalConverter.computeNextTriggerAt(
-                            current.getIntervalValue(), current.getIntervalUnit(),
-                            current.getReminderHour(), current.getReminderMinute()));
-                } else {
-                    dao.setActive(secretId, false);
-                }
-                updated = dao.getById(secretId);
+            if (activate) {
+                actions.resume(secretId);
+            } else {
+                actions.pause(secretId);
             }
-            Secret result = updated;
-            AppExecutors.getInstance().mainThread(() -> {
-                if (result != null && result.isActive()) {
-                    ReminderScheduler.scheduleReminder(this, result);
-                } else {
-                    ReminderScheduler.cancelReminder(this, secretId);
-                }
-                loadSecrets();
-            });
+            AppExecutors.getInstance().mainThread(this::loadSecrets);
         });
     }
 

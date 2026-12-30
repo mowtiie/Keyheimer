@@ -4,12 +4,9 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-import com.mowtiie.keyheimer.data.Secret;
-import com.mowtiie.keyheimer.data.SecretDao;
+import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.util.AppExecutors;
-import com.mowtiie.keyheimer.util.IntervalConverter;
 
-import java.util.List;
 
 public class RescheduleReceiver extends BroadcastReceiver {
 
@@ -27,22 +24,7 @@ public class RescheduleReceiver extends BroadcastReceiver {
         PendingResult result = goAsync();
         AppExecutors.getInstance().diskIO().execute(() -> {
             try {
-                SecretDao dao = new SecretDao(appContext);
-                List<Secret> secrets = dao.getAll();
-                for (Secret secret : secrets) {
-                    if (!secret.isActive()) {
-                        continue;
-                    }
-                    if (timeZoneChanged) {
-                        long aligned = IntervalConverter.alignToReminderTime(
-                                secret.getNextTriggerAt(), secret.getReminderHour(), secret.getReminderMinute());
-                        if (aligned != secret.getNextTriggerAt()) {
-                            secret.setNextTriggerAt(aligned);
-                            dao.updateNextTrigger(secret.getId(), aligned);
-                        }
-                    }
-                    ReminderScheduler.scheduleReminder(appContext, secret);
-                }
+                new SecretActions(appContext).rescheduleAll(timeZoneChanged);
             } finally {
                 result.finish();
             }

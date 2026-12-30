@@ -23,7 +23,8 @@ import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivityAddEditSecretBinding;
-import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
+import com.mowtiie.keyheimer.data.SecretActions;
+import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.HashUtil;
 import com.mowtiie.keyheimer.util.IntervalConverter;
@@ -224,8 +225,8 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         }
         binding.tilIntervalValue.setError(null);
 
-        char[] passphrase = charsOf(binding.inputPassphrase.getText());
-        char[] confirmPassphrase = charsOf(binding.inputConfirmPassphrase.getText());
+        char[] passphrase = Views.charsOf(binding.inputPassphrase.getText());
+        char[] confirmPassphrase = Views.charsOf(binding.inputConfirmPassphrase.getText());
         boolean changingPassphrase = passphrase.length > 0;
 
         if (!editMode && !changingPassphrase) {
@@ -281,17 +282,12 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 secret.setHash(HashUtil.hash(passphrase, salt, iterations));
                 Arrays.fill(passphrase, '\0');
             }
-            boolean saved = editMode ? dao.update(secret) : dao.insert(secret);
+            boolean saved = new SecretActions(getApplicationContext()).save(secret, !editMode);
             AppExecutors.getInstance().mainThread(() -> {
                 if (!saved) {
                     saving = false;
                     Toast.makeText(this, R.string.toast_secret_save_failed, Toast.LENGTH_SHORT).show();
                     return;
-                }
-                if (secret.isActive()) {
-                    ReminderScheduler.scheduleReminder(this, secret);
-                } else {
-                    ReminderScheduler.cancelReminder(this, secret.getId());
                 }
                 finish();
             });
@@ -310,11 +306,8 @@ public class AddEditSecretActivity extends KeyheimerActivity {
     private void deleteSecret() {
         String secretId = existingSecret.getId();
         AppExecutors.getInstance().diskIO().execute(() -> {
-            dao.delete(secretId);
-            AppExecutors.getInstance().mainThread(() -> {
-                ReminderScheduler.cancelReminder(this, secretId);
-                finish();
-            });
+            new SecretActions(getApplicationContext()).delete(secretId);
+            AppExecutors.getInstance().mainThread(this::finish);
         });
     }
 
@@ -326,15 +319,6 @@ public class AddEditSecretActivity extends KeyheimerActivity {
     private static String textOf(AutoCompleteTextView autoCompleteTextView) {
         Editable editable = autoCompleteTextView.getText();
         return editable == null ? "" : editable.toString().trim();
-    }
-
-    private static char[] charsOf(Editable editable) {
-        if (editable == null || editable.length() == 0) {
-            return new char[0];
-        }
-        char[] chars = new char[editable.length()];
-        editable.getChars(0, editable.length(), chars, 0);
-        return chars;
     }
 
     private static int parsePositiveInt(String text) {

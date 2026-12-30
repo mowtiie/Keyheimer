@@ -18,6 +18,7 @@ import androidx.preference.PreferenceManager;
 
 import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.databinding.ActivityLockBinding;
+import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
 import com.mowtiie.keyheimer.util.HashUtil;
@@ -94,7 +95,7 @@ public class LockActivity extends KeyheimerActivity {
             startBlockCountdown(blockedMillis);
             return;
         }
-        char[] password = charsOf(binding.inputPassword.getText());
+        char[] password = Views.charsOf(binding.inputPassword.getText());
         binding.buttonUnlockPassword.setEnabled(false);
         AppExecutors.getInstance().diskIO().execute(() -> {
             boolean matches = verifyPassword(password);
@@ -186,14 +187,5 @@ public class LockActivity extends KeyheimerActivity {
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom);
             return windowInsets;
         });
-    }
-
-    private static char[] charsOf(Editable editable) {
-        if (editable == null || editable.length() == 0) {
-            return new char[0];
-        }
-        char[] chars = new char[editable.length()];
-        editable.getChars(0, editable.length(), chars, 0);
-        return chars;
     }
 }
