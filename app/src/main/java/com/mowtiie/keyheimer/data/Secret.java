@@ -1,5 +1,7 @@
 package com.mowtiie.keyheimer.data;
 
+import com.mowtiie.keyheimer.util.Growth;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -72,6 +74,11 @@ public class Secret {
 
     public void setDueAt(Long dueAt) {
         this.dueAt = dueAt;
+    }
+
+    /** The interval reminders are actually spaced by: the chosen one, grown if growth is on. */
+    public int getEffectiveInterval() {
+        return Growth.effectiveInterval(intervalValue, intervalUnit, growInterval ? multiplier : 1);
     }
 
     /** A reminder went off and hasn't been answered with a passed check. */

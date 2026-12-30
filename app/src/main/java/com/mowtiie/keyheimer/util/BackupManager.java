@@ -36,7 +36,6 @@ public final class BackupManager {
     private static final int MAX_ITERATIONS = 2_000_000;
     private static final int HASH_BYTES = 32;
     public static final int MAX_HISTORY = 100;
-    private static final int MAX_MULTIPLIER = 8;
 
     private BackupManager() {
     }
@@ -221,7 +220,7 @@ public final class BackupManager {
             throw new JSONException("Invalid counters");
         }
         int multiplier = secret.getMultiplier();
-        if (multiplier < 1 || multiplier > MAX_MULTIPLIER || Integer.bitCount(multiplier) != 1) {
+        if (multiplier < 1 || multiplier > Growth.MAX_MULTIPLIER || Integer.bitCount(multiplier) != 1) {
             throw new JSONException("Invalid multiplier");
         }
         if (secret.getDueAt() != null && secret.getDueAt() < 0) {
