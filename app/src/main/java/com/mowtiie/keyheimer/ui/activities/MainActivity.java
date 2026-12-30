@@ -37,7 +37,6 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.android.material.color.MaterialColors;
-import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
@@ -125,6 +124,10 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
 
         binding.fabAddSecret.setOnClickListener(v ->
                 startActivity(new Intent(this, AddEditSecretActivity.class)));
+        binding.fabLock.setOnClickListener(v -> {
+            AppLockManager.getInstance().forceLock();
+            startActivity(new Intent(this, LockActivity.class));
+        });
 
         setUpEdgeToEdgeInsets();
         requestNotificationPermissionIfNeeded();
@@ -230,7 +233,7 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     private void setUpEdgeToEdgeInsets() {
         int listBasePadding = getResources().getDimensionPixelSize(R.dimen.list_bottom_padding);
         int fabBaseMargin = getResources().getDimensionPixelSize(R.dimen.fab_margin);
-        FloatingActionButton fab = binding.fabAddSecret;
+        View fabs = binding.fabContainer;
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainRoot, (v, windowInsets) -> {
             Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
@@ -240,11 +243,11 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
             binding.recyclerSecrets.setPadding(bars.left, 0, bars.right, listBasePadding + bars.bottom);
 
             ViewGroup.MarginLayoutParams fabParams =
-                    (ViewGroup.MarginLayoutParams) fab.getLayoutParams();
+                    (ViewGroup.MarginLayoutParams) fabs.getLayoutParams();
             fabParams.leftMargin = fabBaseMargin + bars.left;
             fabParams.rightMargin = fabBaseMargin + bars.right;
             fabParams.bottomMargin = fabBaseMargin + bars.bottom;
-            fab.setLayoutParams(fabParams);
+            fabs.setLayoutParams(fabParams);
 
             return windowInsets;
         });
@@ -255,7 +258,9 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
         super.onResume();
         updateReminderBanner();
         loadSecrets();
-        invalidateOptionsMenu();
+        // Settings may have turned the lock on or off.
+        binding.fabLock.setVisibility(AppLockManager.getInstance().isLockConfigured(this)
+                ? View.VISIBLE : View.GONE);
     }
 
     private void loadSecrets() {
@@ -344,23 +349,9 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
     }
 
     @Override
-    public boolean onPrepareOptionsMenu(Menu menu) {
-        MenuItem lockNowItem = menu.findItem(R.id.action_lock_now);
-        if (lockNowItem != null) {
-            lockNowItem.setVisible(AppLockManager.getInstance().isLockConfigured(this));
-        }
-        return super.onPrepareOptionsMenu(menu);
-    }
-
-    @Override
     public boolean onOptionsItemSelected(MenuItem item) {
         if (item.getItemId() == R.id.action_settings) {
             startActivity(new Intent(this, SettingsActivity.class));
-            return true;
-        }
-        if (item.getItemId() == R.id.action_lock_now) {
-            AppLockManager.getInstance().forceLock();
-            startActivity(new Intent(this, LockActivity.class));
             return true;
         }
         SortOption selected = sortOptionForMenuItem(item.getItemId());

@@ -41,12 +41,6 @@
     </item>
 
     <item
-        android:id="@+id/action_lock_now"
-        android:icon="@drawable/ic_lock"
-        android:title="@string/menu_item_lock_now"
-        app:showAsAction="always" />
-
-    <item
         android:id="@+id/action_settings"
         android:icon="@drawable/ic_settings"
         android:title="@string/menu_item_settings"

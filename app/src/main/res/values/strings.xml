@@ -96,7 +96,6 @@
     <string name="menu_item_sort_created_desc">Recently created</string>
     <string name="menu_item_sort_created_asc">Oldest created</string>
     <string name="menu_item_settings">Settings</string>
-    <string name="menu_item_lock_now">Lock</string>
 
     <string name="tooltip_add_secret">Add secret</string>
     <string name="tooltip_verify">Verify now</string>
@@ -192,4 +191,5 @@
     <string name="check_passed">Remembered</string>
     <string name="check_missed">Missed</string>
     <string name="label_due">Due</string>
+    <string name="tooltip_lock_now">Lock now</string>
 </resources>

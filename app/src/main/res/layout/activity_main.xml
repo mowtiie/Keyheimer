@@ -88,13 +88,33 @@
             android:textAppearance="?attr/textAppearanceTitleSmall" />
     </LinearLayout>
 
-    <com.google.android.material.floatingactionbutton.FloatingActionButton
-        android:id="@+id/fab_add_secret"
+    <!-- One container, so both buttons hide and return together on scroll. -->
+    <LinearLayout
+        android:id="@+id/fab_container"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-        android:src="@drawable/ic_add"
-        app:layout_behavior="com.google.android.material.behavior.HideViewOnScrollBehavior"
-        android:contentDescription="@string/tooltip_add_secret"/>
+        android:layout_margin="@dimen/fab_margin"
+        android:clipChildren="false"
+        android:gravity="center_horizontal"
+        android:orientation="vertical"
+        app:layout_behavior="com.google.android.material.behavior.HideViewOnScrollBehavior">
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fab_lock"
+            style="@style/Widget.Material3.FloatingActionButton.Small.Secondary"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="12dp"
+            android:contentDescription="@string/tooltip_lock_now"
+            android:src="@drawable/ic_lock"
+            android:visibility="gone" />
+
+        <com.google.android.material.floatingactionbutton.FloatingActionButton
+            android:id="@+id/fab_add_secret"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:contentDescription="@string/tooltip_add_secret"
+            android:src="@drawable/ic_add" />
+    </LinearLayout>
 </androidx.coordinatorlayout.widget.CoordinatorLayout>
