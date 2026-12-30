@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3] - 2026-12-30
+
 ### Added
 
 - Check history: each secret keeps its last 100 checks, starting with this version.
@@ -22,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The check sheet hides the hint until you ask for it, shows when the next check is, and stays open until you close it.
 - Adding and editing a secret has a new layout and a warning before discarding changes.
 - About is part of Settings, and Settings has its own toolbar button.
+- Screen titles use a serif typeface.
 - "Lock" is a button above Add instead of a menu item.
 - A hint that contains the passphrase is no longer accepted, and passphrase fields no longer offer autofill.
 
@@ -35,6 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Cancelling an export no longer leaves an empty file.
 - The reminder time picker no longer ignores your choice after the screen rotates.
 - A very long name or hint no longer makes a backup impossible to import.
+- Dialogs use the correct background color.
 
 ## [1.2] - 2026-11-04
 
@@ -85,7 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 First release: recall reminders for your passphrases, checked against a salted hash, with an app lock.
 
-[Unreleased]: https://github.com/mowtiie/Keyheimer/compare/v1.2...HEAD
+[Unreleased]: https://github.com/mowtiie/Keyheimer/compare/v1.3...HEAD
+[1.3]: https://github.com/mowtiie/Keyheimer/compare/v1.2...v1.3
 [1.2]: https://github.com/mowtiie/Keyheimer/compare/v1.1...v1.2
 [1.1]: https://github.com/mowtiie/Keyheimer/compare/v1.0...v1.1
 [1.0]: https://github.com/mowtiie/Keyheimer/releases/tag/v1.0
