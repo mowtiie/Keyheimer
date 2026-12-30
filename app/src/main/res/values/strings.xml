@@ -184,4 +184,10 @@
     <string name="field_error_backup_password_mismatch">Passwords don\'t match</string>
     <string name="field_error_backup_password_required">Enter the password</string>
     <string name="field_error_backup_password_wrong">Wrong password, or the file is damaged</string>
+
+    <string name="toolbar_history">History</string>
+    <string name="button_history">Check history</string>
+    <string name="empty_indicator_history">No checks recorded yet. History starts with version 1.3.</string>
+    <string name="check_passed">Remembered</string>
+    <string name="check_missed">Missed</string>
 </resources>

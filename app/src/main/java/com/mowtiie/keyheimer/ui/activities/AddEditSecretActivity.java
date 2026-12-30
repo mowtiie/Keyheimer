@@ -1,6 +1,7 @@
 package com.mowtiie.keyheimer.ui.activities;
 
 import android.content.Context;
+import android.content.Intent;
 import android.os.Bundle;
 import android.text.Editable;
 import android.text.TextWatcher;
@@ -104,6 +105,10 @@ public class AddEditSecretActivity extends KeyheimerActivity {
             selectedUnit = position;
             onFormChanged();
         });
+        binding.buttonHistory.setVisibility(editMode ? View.VISIBLE : View.GONE);
+        binding.buttonHistory.setOnClickListener(v -> startActivity(
+                new Intent(this, HistoryActivity.class)
+                        .putExtra(HistoryActivity.EXTRA_SECRET_ID, secretId)));
         binding.switchActive.setOnCheckedChangeListener((button, checked) -> onFormChanged());
 
         if (editMode) {

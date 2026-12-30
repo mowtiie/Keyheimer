@@ -5,6 +5,7 @@ import android.content.Context;
 import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 
+import com.mowtiie.keyheimer.util.BackupManager;
 import com.mowtiie.keyheimer.util.IntervalConverter;
 
 import java.util.ArrayList;
@@ -106,36 +107,53 @@ public class SecretDao {
         return results;
     }
 
-    public List<Secret> getActiveDueBefore(long timestampMillis) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        List<Secret> results = new ArrayList<>();
-        String selection = COLUMN_IS_ACTIVE + " = 1 AND " + COLUMN_NEXT_TRIGGER_AT + " <= ?";
-        try (Cursor cursor = db.query(
-                TABLE_NAME, null,
-                selection, new String[]{String.valueOf(timestampMillis)},
-                null, null,
-                COLUMN_NEXT_TRIGGER_AT + " ASC")) {
-            while (cursor.moveToNext()) {
-                results.add(fromCursor(cursor));
-            }
-        }
-        return results;
-    }
-
     public void recordSuccess(String id, long newNextTriggerAt) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
-        db.execSQL("UPDATE " + TABLE_NAME + " SET "
-                        + COLUMN_SUCCESS_COUNT + " = " + COLUMN_SUCCESS_COUNT + " + 1, "
-                        + COLUMN_LAST_VERIFIED_AT + " = ?, "
-                        + COLUMN_NEXT_TRIGGER_AT + " = ? WHERE " + COLUMN_ID + " = ?",
-                new Object[]{System.currentTimeMillis(), newNextTriggerAt, id});
+        long now = System.currentTimeMillis();
+        db.beginTransaction();
+        try {
+            db.execSQL("UPDATE " + TABLE_NAME + " SET "
+                            + COLUMN_SUCCESS_COUNT + " = " + COLUMN_SUCCESS_COUNT + " + 1, "
+                            + COLUMN_LAST_VERIFIED_AT + " = ?, "
+                            + COLUMN_NEXT_TRIGGER_AT + " = ? WHERE " + COLUMN_ID + " = ?",
+                    new Object[]{now, newNextTriggerAt, id});
+            addCheck(db, id, new Check(now, true));
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
 
     public void recordFailure(String id) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
-        db.execSQL("UPDATE " + TABLE_NAME + " SET "
-                        + COLUMN_FAIL_COUNT + " = " + COLUMN_FAIL_COUNT + " + 1 WHERE " + COLUMN_ID + " = ?",
-                new Object[]{id});
+        db.beginTransaction();
+        try {
+            db.execSQL("UPDATE " + TABLE_NAME + " SET "
+                            + COLUMN_FAIL_COUNT + " = " + COLUMN_FAIL_COUNT + " + 1 WHERE " + COLUMN_ID + " = ?",
+                    new Object[]{id});
+            addCheck(db, id, new Check(System.currentTimeMillis(), false));
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Adds to the history, dropping what falls outside the latest {@link BackupManager#MAX_HISTORY}. */
+    private void addCheck(SQLiteDatabase db, String secretId, Check check) {
+        insertCheck(db, secretId, check);
+        db.execSQL("DELETE FROM " + CHECKS_TABLE_NAME + " WHERE " + CHECKS_COLUMN_SECRET_ID + " = ? AND "
+                        + CHECKS_COLUMN_ID + " NOT IN (SELECT " + CHECKS_COLUMN_ID + " FROM " + CHECKS_TABLE_NAME
+                        + " WHERE " + CHECKS_COLUMN_SECRET_ID + " = ? ORDER BY " + CHECKS_COLUMN_CHECKED_AT
+                        + " DESC, " + CHECKS_COLUMN_ID + " DESC LIMIT " + BackupManager.MAX_HISTORY + ")",
+                new Object[]{secretId, secretId});
+    }
+
+    private void insertCheck(SQLiteDatabase db, String secretId, Check check) {
+        ContentValues values = new ContentValues();
+        values.put(CHECKS_COLUMN_SECRET_ID, secretId);
+        values.put(CHECKS_COLUMN_CHECKED_AT, check.getCheckedAt());
+        values.put(CHECKS_COLUMN_PASSED, check.isPassed() ? 1 : 0);
+        db.insertOrThrow(CHECKS_TABLE_NAME, null, values);
     }
 
     public void updateCredentials(String id, byte[] salt, String hash, int iterations) {
@@ -188,11 +206,7 @@ public class SecretDao {
 
     private void insertHistory(SQLiteDatabase db, Secret secret) {
         for (Check check : secret.getHistory()) {
-            ContentValues values = new ContentValues();
-            values.put(CHECKS_COLUMN_SECRET_ID, secret.getId());
-            values.put(CHECKS_COLUMN_CHECKED_AT, check.getCheckedAt());
-            values.put(CHECKS_COLUMN_PASSED, check.isPassed() ? 1 : 0);
-            db.insertOrThrow(CHECKS_TABLE_NAME, null, values);
+            insertCheck(db, secret.getId(), check);
         }
     }
 
