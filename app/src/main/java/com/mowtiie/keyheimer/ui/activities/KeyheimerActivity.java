@@ -39,9 +39,14 @@ public abstract class KeyheimerActivity extends AppCompatActivity {
     protected void onStart() {
         super.onStart();
         SecurityScreenUtil.apply(getWindow(), this);
-        if (AppLockManager.getInstance().isLockRequired(this)) {
+        if (!isLockExempt() && AppLockManager.getInstance().isLockRequired(this)) {
             startActivity(new Intent(this, LockActivity.class));
         }
+    }
+
+    /** True only for the lock screen itself. */
+    protected boolean isLockExempt() {
+        return false;
     }
 
     @Override

@@ -50,9 +50,6 @@
     <string name="field_interval_unit">Unit</string>
     <string name="field_active">Reminders active</string>
     <string name="field_reminder_time">At</string>
-    <string name="field_password">Password</string>
-    <string name="field_password_helper">At least 6 characters</string>
-    <string name="field_password_confirm">Confirm password</string>
 
     <string name="field_error_name_required">Name is required</string>
     <string name="field_error_passphrase_required">Passphrase is required</string>
@@ -60,13 +57,6 @@
     <string name="field_error_interval_value_required">Enter a number greater than 0</string>
     <string name="field_error_interval_value_range">Enter a number between 1 and %1$d</string>
     <string name="field_error_verify_passphrase">That doesn\'t match. Try again.</string>
-    <string name="field_error_password_length">Enter at least 6 characters</string>
-    <string name="field_error_password_mismatch">Passwords don\'t match</string>
-    <string name="field_error_lock_password">Incorrect password</string>
-    <plurals name="field_error_lock_wait">
-        <item quantity="one">Too many attempts. Try again in %d second</item>
-        <item quantity="other">Too many attempts. Try again in %d seconds</item>
-    </plurals>
 
     <string name="crash_action_copy">Copy to clipboard</string>
     <string name="crash_action_export">Export to file</string>
@@ -76,23 +66,18 @@
     <string name="dialog_title_crash">App has crashed</string>
     <string name="dialog_title_reminder_time">Set reminder time</string>
     <string name="dialog_title_delete_secret">Delete \u201c%1$s\u201d?</string>
-    <string name="dialog_title_app_lock">Set app lock</string>
     <string name="dialog_title_biometric_prompt">Unlock Keyheimer</string>
 
     <string name="dialog_message_delete_secret">This can\'t be undone — you\'ll lose its reminder schedule and history.</string>
     <string name="dialog_message_crash">The app closed unexpectedly last time. You can copy or export it to share with the developer, or dismiss it.</string>
     <string name="dialog_message_verify_success">You remembered it</string>
-    <string name="dialog_message_app_lock">This password locks the app itself — separate from any secret\'s passphrase. Don\'t forget it, there\'s no way to recover it.</string>
 
     <string name="dialog_button_delete">Delete</string>
     <string name="dialog_button_cancel">Cancel</string>
     <string name="dialog_button_verify">Verify</string>
     <string name="dialog_button_done">Done</string>
     <string name="dialog_button_reset_passphrase">Set a new passphrase</string>
-    <string name="dialog_button_save">Save</string>
-    <string name="dialog_button_remove">Remove</string>
     <string name="dialog_button_unlock">Unlock</string>
-    <string name="dialog_button_use_password">Use password</string>
     <string name="dialog_button_close">Close</string>
     <string name="dialog_button_export">Export</string>
     <string name="dialog_title_export">Export backup</string>
@@ -146,12 +131,7 @@
     <string name="preference_category_security">Security</string>
     <string name="preference_switch_screen_privacy_title">Security screen</string>
     <string name="preference_switch_screen_privacy_summary">Block screenshots and screen recording</string>
-    <string name="preference_switch_biometric_title">Biometric unlock</string>
-    <string name="preference_switch_biometric_summary">Use your fingerprint or face to unlock</string>
-    <string name="preference_switch_biometric_summary_unsupported">Not available on this device</string>
     <string name="preference_app_lock_title">App lock</string>
-    <string name="preference_app_lock_summary_unset">Not set</string>
-    <string name="preference_app_lock_summary_set">Password set</string>
     <string name="preference_list_lock_timeout">Lock after</string>
 
     <string name="preference_category_backup">Backup</string>
@@ -171,7 +151,6 @@
     <string name="preference_app_author">Author</string>
 
     <string name="lock_screen_title">Locked</string>
-    <string name="lock_screen_use_biometric_button">Use biometric</string>
 
     <string name="banner_notifications_blocked">Notifications are off, so you won\'t be reminded.</string>
     <string name="banner_exact_alarms_blocked">Exact alarms are off, so reminders may arrive late.</string>
@@ -186,4 +165,9 @@
     <string name="dialog_title_discard">Discard changes?</string>
     <string name="dialog_button_discard">Discard</string>
     <string name="dialog_button_keep_editing">Keep editing</string>
+
+    <string name="preference_app_lock_summary">Unlock with your fingerprint, face or screen lock</string>
+    <string name="preference_app_lock_summary_no_screen_lock">Set a screen lock on this phone to use this</string>
+    <string name="dialog_title_lock_removed">App lock is off</string>
+    <string name="dialog_message_lock_removed">Keyheimer now locks with your phone\'s screen lock instead of its own password, and this phone has none. Set one in the phone\'s settings, then turn App lock on again.</string>
 </resources>

@@ -6,8 +6,6 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.text.Editable;
-import android.view.LayoutInflater;
-import android.view.View;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
@@ -15,8 +13,6 @@ import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
-import androidx.biometric.BiometricManager;
 import androidx.biometric.BiometricPrompt;
 import androidx.core.content.ContextCompat;
 import androidx.fragment.app.DialogFragment;
@@ -28,7 +24,6 @@ import androidx.preference.SwitchPreferenceCompat;
 
 import com.google.android.material.color.DynamicColors;
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
-import com.google.android.material.textfield.TextInputEditText;
 import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretDao;
@@ -42,6 +37,7 @@ import com.mowtiie.keyheimer.util.BuildInfo;
 import com.mowtiie.keyheimer.util.PreferenceKeys;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 import com.mowtiie.keyheimer.util.ThemeUtil;
+import com.mowtiie.keyheimer.util.UnlockPrompt;
 
 import java.io.BufferedReader;
 import java.io.IOException;
@@ -50,7 +46,6 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
-import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -115,9 +110,8 @@ public class SettingsActivity extends KeyheimerActivity {
                     } else if (PreferenceKeys.KEY_THEME_CONTRAST.equals(key)
                             || PreferenceKeys.KEY_DYNAMIC_COLOR.equals(key)) {
                         requireActivity().recreate();
-                    } else if (PreferenceKeys.KEY_BIOMETRIC_ENABLED.equals(key)
-                            || PreferenceKeys.KEY_APP_LOCK_PASSWORD_HASH.equals(key)) {
-                        updateLockTimeoutEnabled();
+                    } else if (PreferenceKeys.KEY_APP_LOCK_ENABLED.equals(key)) {
+                        updateLockPreferences();
                     }
                 };
 
@@ -126,17 +120,15 @@ public class SettingsActivity extends KeyheimerActivity {
             setPreferencesFromResource(R.xml.preferences_settings, rootKey);
             secretDao = new SecretDao(requireContext());
             setUpDynamicColorPreference();
-            setUpBiometricPreference();
             setUpAppLockPreference();
             setUpBackupPreferences();
             setUpAboutPreferences();
-            updateLockTimeoutEnabled();
         }
 
         @Override
         public void onResume() {
             super.onResume();
-            updateLockTimeoutEnabled();
+            updateLockPreferences();
             prefs().registerOnSharedPreferenceChangeListener(preferenceChangeListener);
         }
 
@@ -214,141 +206,50 @@ public class SettingsActivity extends KeyheimerActivity {
             }
         }
 
-        private void setUpBiometricPreference() {
-            SwitchPreferenceCompat preference = findPreference(PreferenceKeys.KEY_BIOMETRIC_ENABLED);
-            if (preference == null) {
-                return;
-            }
-            BiometricManager biometricManager = BiometricManager.from(requireContext());
-            int canAuthenticate = biometricManager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG);
-            if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
-                preference.setEnabled(false);
-                preference.setChecked(false);
-                preference.setSummary(R.string.preference_switch_biometric_summary_unsupported);
-                return;
-            }
-
-            preference.setOnPreferenceChangeListener((changedPreference, newValue) -> {
-                if (Boolean.TRUE.equals(newValue)) {
-                    authenticateBeforeEnablingBiometric((SwitchPreferenceCompat) changedPreference);
-                    return false;
-                }
-                return true;
-            });
-        }
-
-        private void authenticateBeforeEnablingBiometric(SwitchPreferenceCompat preference) {
-            BiometricPrompt.PromptInfo promptInfo = new BiometricPrompt.PromptInfo.Builder()
-                    .setTitle(getString(R.string.dialog_title_biometric_prompt))
-                    .setNegativeButtonText(getString(R.string.dialog_button_cancel))
-                    .build();
-
-            BiometricPrompt prompt = new BiometricPrompt(this, ContextCompat.getMainExecutor(requireContext()),
-                    new BiometricPrompt.AuthenticationCallback() {
-                        @Override
-                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
-                            preference.setChecked(true);
-                        }
-                    });
-            prompt.authenticate(promptInfo);
-        }
-
-        private void setUpAppLockPreference() {
-            Preference preference = findPreference(PreferenceKeys.KEY_APP_LOCK);
-            if (preference == null) {
-                return;
-            }
-            updateAppLockSummary(preference);
-            preference.setOnPreferenceClickListener(clicked -> {
-                showAppLockDialog(preference);
-                return true;
-            });
-        }
-
-        private void updateAppLockSummary(Preference preference) {
-            boolean hasPassword = !currentPasswordHash().isEmpty();
-            preference.setSummary(hasPassword
-                    ? R.string.preference_app_lock_summary_set
-                    : R.string.preference_app_lock_summary_unset);
-        }
-
-        private void showAppLockDialog(Preference preference) {
-            View dialogView = LayoutInflater.from(requireContext())
-                    .inflate(R.layout.dialog_app_lock_password, null);
-            TextInputEditText passwordInput = dialogView.findViewById(R.id.input_app_lock_password);
-            TextInputEditText confirmInput = dialogView.findViewById(R.id.input_app_lock_password_confirm);
-
-            MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
-                    .setIcon(R.drawable.ic_lock)
-                    .setTitle(R.string.dialog_title_app_lock)
-                    .setMessage(R.string.dialog_message_app_lock)
-                    .setView(dialogView)
-                    .setPositiveButton(R.string.dialog_button_save, null)
-                    .setNegativeButton(R.string.dialog_button_cancel, null);
-
-            if (!currentPasswordHash().isEmpty()) {
-                builder.setNeutralButton(R.string.dialog_button_remove, (dialog, which) -> {
-                    clearPassword();
-                    updateAppLockSummary(preference);
-                });
-            }
-
-            AlertDialog dialog = SecurityScreenUtil.show(requireContext(), builder);
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                char[] password = Views.charsOf(passwordInput.getText());
-                char[] confirmPassword = Views.charsOf(confirmInput.getText());
-                Context appContext = requireContext().getApplicationContext();
-
-                if (password.length < 6) {
-                    passwordInput.setError(getString(R.string.field_error_password_length));
-                    Arrays.fill(password, '\0');
-                    Arrays.fill(confirmPassword, '\0');
-                    return;
-                }
-                if (!Arrays.equals(password, confirmPassword)) {
-                    confirmInput.setError(getString(R.string.field_error_password_mismatch));
-                    Arrays.fill(password, '\0');
-                    Arrays.fill(confirmPassword, '\0');
-                    return;
-                }
-
-                Arrays.fill(confirmPassword, '\0');
-                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setEnabled(false);
-                AppExecutors.getInstance().diskIO().execute(() -> {
-                    AppLockManager.getInstance().setPassword(appContext, password);
-                    Arrays.fill(password, '\0');
-                    AppExecutors.getInstance().mainThread(() -> {
-                        dialog.dismiss();
-                        if (isAdded()) {
-                            updateAppLockSummary(preference);
-                        }
-                    });
-                });
-            });
-        }
-
-        private void updateLockTimeoutEnabled() {
-            Preference preference = findPreference(PreferenceKeys.KEY_LOCK_TIMEOUT);
-            if (preference == null) {
-                return;
-            }
-            preference.setEnabled(AppLockManager.getInstance().isLockConfigured(requireContext()));
-        }
-
         private SharedPreferences prefs() {
             return PreferenceManager.getDefaultSharedPreferences(requireContext());
         }
 
-        private String currentPasswordHash() {
-            return prefs().getString(PreferenceKeys.KEY_APP_LOCK_PASSWORD_HASH, "");
+        private void setUpAppLockPreference() {
+            SwitchPreferenceCompat preference = findPreference(PreferenceKeys.KEY_APP_LOCK_ENABLED);
+            if (preference == null) {
+                return;
+            }
+            // Turning the lock on or off takes the screen lock, so whoever has the open app can't change it.
+            BiometricPrompt prompt = new BiometricPrompt(this,
+                    ContextCompat.getMainExecutor(requireContext()),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(
+                                @NonNull BiometricPrompt.AuthenticationResult result) {
+                            AppLockManager.getInstance().setPrompting(false);
+                            preference.setChecked(!preference.isChecked());
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, @NonNull CharSequence message) {
+                            AppLockManager.getInstance().setPrompting(false);
+                        }
+                    });
+            preference.setOnPreferenceChangeListener((changed, newValue) -> {
+                AppLockManager.getInstance().setPrompting(true);
+                prompt.authenticate(UnlockPrompt.info(getString(R.string.dialog_title_biometric_prompt)));
+                return false;
+            });
         }
 
-        private void clearPassword() {
-            prefs().edit()
-                    .remove(PreferenceKeys.KEY_APP_LOCK_PASSWORD_HASH)
-                    .remove(PreferenceKeys.KEY_APP_LOCK_PASSWORD_SALT)
-                    .remove(PreferenceKeys.KEY_APP_LOCK_PASSWORD_ITERATIONS)
-                    .apply();
+        private void updateLockPreferences() {
+            Preference lock = findPreference(PreferenceKeys.KEY_APP_LOCK_ENABLED);
+            Preference timeout = findPreference(PreferenceKeys.KEY_LOCK_TIMEOUT);
+            if (lock == null || timeout == null) {
+                return;
+            }
+            boolean secure = AppLockManager.isDeviceSecure(requireContext());
+            lock.setEnabled(secure);
+            lock.setSummary(secure
+                    ? R.string.preference_app_lock_summary
+                    : R.string.preference_app_lock_summary_no_screen_lock);
+            timeout.setEnabled(AppLockManager.getInstance().isLockConfigured(requireContext()));
         }
 
         private void setUpBackupPreferences() {

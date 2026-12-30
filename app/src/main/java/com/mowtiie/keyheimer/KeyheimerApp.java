@@ -10,6 +10,7 @@ import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
 import com.mowtiie.keyheimer.util.CrashHandler;
+import com.mowtiie.keyheimer.util.LockMigration;
 
 public class KeyheimerApp extends Application implements DefaultLifecycleObserver {
 
@@ -17,6 +18,7 @@ public class KeyheimerApp extends Application implements DefaultLifecycleObserve
     public void onCreate() {
         super.onCreate();
         CrashHandler.install(this);
+        LockMigration.run(this);
         ProcessLifecycleOwner.get().getLifecycle().addObserver(this);
         repairStoredIntervals();
     }

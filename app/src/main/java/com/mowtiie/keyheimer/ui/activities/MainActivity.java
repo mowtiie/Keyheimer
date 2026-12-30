@@ -39,6 +39,8 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.google.android.material.color.MaterialColors;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.android.material.snackbar.Snackbar;
+import com.google.android.material.dialog.MaterialAlertDialogBuilder;
+import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretActions;
@@ -131,6 +133,7 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
             handleVerifyIntent(getIntent());
         }
         CrashReporter.showDialogIfPending(this, crashSaveLauncher);
+        showLockRemovedNotice();
     }
 
     @Override
@@ -184,6 +187,21 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
                 != PackageManager.PERMISSION_GRANTED) {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS);
         }
+    }
+
+    /** Said once, when an upgrade had to turn the app lock off. */
+    private void showLockRemovedNotice() {
+        SharedPreferences prefs = PreferenceManager.getDefaultSharedPreferences(this);
+        if (!prefs.getBoolean(PreferenceKeys.KEY_LOCK_REMOVED_NOTICE, false)) {
+            return;
+        }
+        SecurityScreenUtil.show(this, new MaterialAlertDialogBuilder(this)
+                .setIcon(R.drawable.ic_lock)
+                .setTitle(R.string.dialog_title_lock_removed)
+                .setMessage(R.string.dialog_message_lock_removed)
+                .setPositiveButton(R.string.dialog_button_close, null)
+                .setOnDismissListener(dialog ->
+                        prefs.edit().remove(PreferenceKeys.KEY_LOCK_REMOVED_NOTICE).apply()));
     }
 
     private void updateReminderBanner() {
