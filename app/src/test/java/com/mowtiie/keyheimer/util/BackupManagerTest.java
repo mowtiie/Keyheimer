@@ -119,6 +119,18 @@ public class BackupManagerTest {
     }
 
     @Test
+    public void export_shortensTextTooLongToImport() throws Exception {
+        Secret wordy = secret();
+        wordy.setName(String.join("", Collections.nCopies(300, "n")));
+        wordy.setHint(String.join("", Collections.nCopies(1500, "h")));
+
+        Secret imported = importFrom(export(wordy)).get(0);
+
+        assertEquals(200, imported.getName().length());
+        assertEquals(1000, imported.getHint().length());
+    }
+
+    @Test
     public void import_rejectsAnImpossibleMultiplier() throws Exception {
         for (int multiplier : new int[]{0, 3, 16, -8}) {
             Secret bad = secret();

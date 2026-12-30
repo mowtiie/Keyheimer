@@ -14,6 +14,7 @@ import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
 import androidx.activity.OnBackPressedCallback;
+import androidx.fragment.app.Fragment;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
@@ -50,8 +51,12 @@ public class AddEditSecretActivity extends KeyheimerActivity {
     private static final String STATE_UNIT = "state_unit";
     private static final String STATE_PENDING_ID = "state_pending_id";
     private static final String STATE_PENDING_SINCE = "state_pending_since";
+    private static final String TIME_PICKER_TAG = "reminder_time_picker";
     private static final int DEFAULT_REMINDER_HOUR = 9;
     private static final int DEFAULT_REMINDER_MINUTE = 0;
+
+    // The id of a save refused for its hint, for a screen recreated while it ran. Disk thread only.
+    private static String hintRefusedId;
 
     private ActivityAddEditSecretBinding binding;
     private SecretDao dao;
@@ -113,6 +118,11 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         binding.switchActive.setOnCheckedChangeListener((button, checked) -> onFormChanged());
         binding.switchGrow.setOnCheckedChangeListener((button, checked) -> onFormChanged());
 
+        // A picker open during rotation is restored without its listener.
+        Fragment openPicker = getSupportFragmentManager().findFragmentByTag(TIME_PICKER_TAG);
+        if (openPicker != null) {
+            listenForTime((MaterialTimePicker) openPicker);
+        }
         if (editMode) {
             binding.tilPassphrase.setHelperText(getString(R.string.field_passphrase_helper_edit));
             loadExistingSecret(secretId);
@@ -182,13 +192,17 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 .setMinute(selectedMinute)
                 .setTitleText(R.string.dialog_title_reminder_time)
                 .build();
+        listenForTime(picker);
+        picker.show(getSupportFragmentManager(), TIME_PICKER_TAG);
+    }
+
+    private void listenForTime(MaterialTimePicker picker) {
         picker.addOnPositiveButtonClickListener(v -> {
             selectedHour = picker.getHour();
             selectedMinute = picker.getMinute();
             updateTimeDisplay();
             onFormChanged();
         });
-        picker.show(getSupportFragmentManager(), "reminder_time_picker");
     }
 
     private void updateTimeDisplay() {
@@ -438,16 +452,14 @@ public class AddEditSecretActivity extends KeyheimerActivity {
             } else if (secret.getHint() != null && HashUtil.verify(secret.getHint().toCharArray(),
                     secret.getSalt(), secret.getIterations(), secret.getHash())) {
                 // With the passphrase left unchanged, only a hint that is exactly it can be caught.
-                AppExecutors.getInstance().mainThread(() -> {
-                    pendingId = null;
-                    showSaving(false);
-                    showError(binding.tilHint, getString(R.string.field_error_hint_reveals));
-                });
+                hintRefusedId = secret.getId();
+                AppExecutors.getInstance().mainThread(this::onHintRefused);
                 return;
             }
             if (editMode) {
                 keepCurrentProgress(secret, dao.getById(secret.getId()), rescheduled);
             }
+            hintRefusedId = null;
             boolean saved = new SecretActions(appContext).save(secret, !editMode);
             AppExecutors.getInstance().mainThread(() -> onSaveFinished(saved));
         });
@@ -476,8 +488,24 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         AppExecutors.getInstance().diskIO().execute(() -> {
             Secret stored = dao.getById(id);
             boolean saved = stored != null && stored.getUpdatedAt() >= since;
-            AppExecutors.getInstance().mainThread(() -> onSaveFinished(saved));
+            boolean hintRefused = id.equals(hintRefusedId);
+            AppExecutors.getInstance().mainThread(() -> {
+                if (hintRefused) {
+                    onHintRefused();
+                } else {
+                    onSaveFinished(saved);
+                }
+            });
         });
+    }
+
+    private void onHintRefused() {
+        if (isDestroyed() || isFinishing()) {
+            return;
+        }
+        pendingId = null;
+        showSaving(false);
+        showError(binding.tilHint, getString(R.string.field_error_hint_reveals));
     }
 
     private void onSaveFinished(boolean saved) {

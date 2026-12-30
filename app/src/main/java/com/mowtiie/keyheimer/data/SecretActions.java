@@ -27,6 +27,9 @@ public final class SecretActions {
         boolean saved = isNew ? dao.insert(secret) : dao.update(secret);
         if (saved) {
             syncAlarm(secret);
+            if (secret.getDueAt() == null) {
+                NotificationHelper.cancelReminder(context, secret.getId());
+            }
         }
         return saved;
     }
@@ -36,10 +39,17 @@ public final class SecretActions {
         ReminderScheduler.cancelReminder(context, id);
     }
 
-    /** Reads the history into {@code secret} first, so that {@link #restore} can bring it back. */
-    public void deleteForUndo(Secret secret) {
-        secret.setHistory(dao.getHistory(secret.getId()));
-        delete(secret.getId());
+    /**
+     * Returns the secret as stored, with its history, for {@link #restore}. The list's copy may be
+     * older than the last reminder or check.
+     */
+    public Secret deleteForUndo(String id) {
+        Secret current = dao.getById(id);
+        if (current != null) {
+            current.setHistory(dao.getHistory(id));
+        }
+        delete(id);
+        return current;
     }
 
     public boolean restore(Secret secret) {

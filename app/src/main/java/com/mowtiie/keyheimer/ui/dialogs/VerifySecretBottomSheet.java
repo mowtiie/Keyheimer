@@ -27,6 +27,7 @@ import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
 import com.google.android.material.progressindicator.CircularProgressIndicatorSpec;
 import com.google.android.material.progressindicator.IndeterminateDrawable;
 import com.mowtiie.keyheimer.R;
+import com.mowtiie.keyheimer.data.Check;
 import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.data.SecretDao;
@@ -39,6 +40,7 @@ import com.mowtiie.keyheimer.util.HashUtil;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 
 import java.util.Arrays;
+import java.util.List;
 
 public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
 
@@ -66,7 +68,7 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
     private Secret secret;
     private int failureCount = 0;
     private boolean hintShown;
-    // Non-zero while a check is running, so a sheet recreated meanwhile can pick up a pass.
+    // Non-zero while a check is running, so a sheet recreated meanwhile can pick up the result.
     private long checkingSince;
 
     public String getSecretId() {
@@ -150,13 +152,23 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
     }
 
     private void loadSecret(String secretId) {
+        long pendingSince = checkingSince;
         AppExecutors.getInstance().diskIO().execute(() -> {
             Secret loaded = dao.getById(secretId);
-            AppExecutors.getInstance().mainThread(() -> bindSecret(loaded));
+            // A check started before rotation ran ahead of this, on the same thread.
+            Check outcome = pendingSince > 0 ? lastCheckSince(secretId, pendingSince) : null;
+            AppExecutors.getInstance().mainThread(() -> bindSecret(loaded, outcome));
         });
     }
 
-    private void bindSecret(Secret loaded) {
+    @Nullable
+    private Check lastCheckSince(String secretId, long since) {
+        List<Check> history = dao.getHistory(secretId);
+        Check last = history.isEmpty() ? null : history.get(history.size() - 1);
+        return last != null && last.getCheckedAt() >= since ? last : null;
+    }
+
+    private void bindSecret(Secret loaded, @Nullable Check pendingOutcome) {
         if (loaded == null) {
             dismissAllowingStateLoss();
             return;
@@ -168,9 +180,13 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         if (hintShown) {
             showHint();
         }
-        Long verifiedAt = secret.getLastVerifiedAt();
-        if (!passed && checkingSince > 0 && verifiedAt != null && verifiedAt >= checkingSince) {
-            onVerifySuccess();
+        if (pendingOutcome != null && !passed) {
+            checkingSince = 0;
+            if (pendingOutcome.isPassed()) {
+                onVerifySuccess();
+            } else {
+                onVerifyFailure();
+            }
         } else if (passed) {
             showNextCheck();
         }

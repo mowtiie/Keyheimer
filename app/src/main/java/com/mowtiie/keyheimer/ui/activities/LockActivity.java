@@ -55,6 +55,16 @@ public class LockActivity extends KeyheimerActivity {
         }
     }
 
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // The phone's screen lock may have been removed meanwhile: there is nothing left to ask for.
+        if (!AppLockManager.getInstance().isLockConfigured(this)) {
+            AppLockManager.getInstance().markUnlocked();
+            finish();
+        }
+    }
+
     private void showPrompt() {
         prompt.authenticate(UnlockPrompt.info(getString(R.string.dialog_title_biometric_prompt)));
     }

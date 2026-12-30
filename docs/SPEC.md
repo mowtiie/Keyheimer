@@ -65,7 +65,7 @@ Screens read through `SecretDao`. Every change that also affects an alarm goes t
 
 ## Backup format (schema version 1)
 
-JSON: `schemaVersion`, `exportedAt` and `secrets`. Each secret has `name`, `hint`, `salt` (Base64), `hash`, `iterations`, `intervalValue`, `intervalUnit`, `reminderHour`, `reminderMinute`, `nextTriggerAt`, `lastVerifiedAt`, `successCount`, `failCount`, `active`, and since 1.3 `growInterval`, `multiplier`, `dueAt` and `history` (`checkedAt`, `passed`). The new fields are optional and the schema version stays 1, so older files import with defaults and 1.2 can read a plain 1.3 file.
+JSON: `schemaVersion`, `exportedAt` and `secrets`. Each secret has `name`, `hint`, `salt` (Base64), `hash`, `iterations`, `intervalValue`, `intervalUnit`, `reminderHour`, `reminderMinute`, `nextTriggerAt`, `lastVerifiedAt`, `successCount`, `failCount`, `active`, and since 1.3 `growInterval`, `multiplier`, `dueAt` and `history` (`checkedAt`, `passed`). The new fields are optional and the schema version stays 1, so older files import with defaults and 1.2 can read a plain 1.3 file, up to its 5,000,000 character limit.
 
 A password-protected backup wraps that JSON in an envelope: `format` (`keyheimer-encrypted-backup`), `version` 1, `iterations`, `salt`, `iv` and `data` (AES-256-GCM, PBKDF2-HMAC-SHA256 key, 600,000 iterations; 100,000 to 2,000,000 accepted). Passwords are at least 8 characters and can't be recovered. 1.2 can't open these.
 

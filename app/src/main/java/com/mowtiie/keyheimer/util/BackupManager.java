@@ -115,8 +115,9 @@ public final class BackupManager {
 
     private static JSONObject toJson(Secret secret) throws JSONException {
         JSONObject object = new JSONObject();
-        object.put("name", secret.getName());
-        object.put("hint", secret.getHint() == null ? JSONObject.NULL : secret.getHint());
+        object.put("name", shortened(secret.getName(), MAX_NAME_LENGTH));
+        object.put("hint", secret.getHint() == null
+                ? JSONObject.NULL : shortened(secret.getHint(), MAX_HINT_LENGTH));
         object.put("salt", Base64.getEncoder().encodeToString(secret.getSalt()));
         object.put("hash", secret.getHash());
         object.put("iterations", secret.getIterations());
@@ -185,6 +186,11 @@ public final class BackupManager {
             history.add(new Check(checkedAt, check.getBoolean("passed")));
         }
         return history;
+    }
+
+    /** Earlier versions accepted longer text, which must not make the whole backup unreadable. */
+    private static String shortened(String text, int maxLength) {
+        return text.length() <= maxLength ? text : text.substring(0, maxLength);
     }
 
     private static void validate(Secret secret) throws JSONException {
