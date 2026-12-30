@@ -72,29 +72,29 @@ public class BackupPasswordDialog extends DialogFragment {
             binding.tilBackupPassword.setError(getString(R.string.field_error_backup_password_wrong));
         }
 
-        MaterialAlertDialogBuilder builder = new MaterialAlertDialogBuilder(requireContext())
+        binding.buttonBackupConfirm.setText(export
+                ? R.string.dialog_button_export : R.string.dialog_button_import);
+        binding.buttonBackupConfirm.setOnClickListener(v -> submit());
+        binding.buttonBackupPlain.setVisibility(export ? View.VISIBLE : View.GONE);
+        binding.buttonBackupPlain.setOnClickListener(v -> {
+            host().exportBackup(uri(), null);
+            dismiss();
+        });
+        binding.buttonBackupCancel.setOnClickListener(v -> {
+            cancelExport();
+            dismiss();
+        });
+        clearErrorOnEdit(binding.inputBackupPassword, binding.tilBackupPassword);
+        clearErrorOnEdit(binding.inputBackupPasswordConfirm, binding.tilBackupPasswordConfirm);
+
+        // The buttons are in the layout: the dialog's own row can't stack them full width in M3 styles.
+        AlertDialog dialog = new MaterialAlertDialogBuilder(requireContext())
                 .setTitle(export ? R.string.dialog_title_export : R.string.dialog_title_import_password)
                 .setMessage(export ? R.string.dialog_message_export : R.string.dialog_message_import_password)
                 .setView(binding.getRoot())
-                .setPositiveButton(export ? R.string.dialog_button_export : R.string.dialog_button_import, null)
-                .setNegativeButton(R.string.dialog_button_cancel, (dialog, which) -> cancelExport());
-        if (export) {
-            builder.setNeutralButton(R.string.dialog_button_export_plain, (dialog, which) ->
-                    host().exportBackup(uri(), null));
-        }
-        AlertDialog dialog = builder.create();
+                .create();
         SecurityScreenUtil.apply(dialog.getWindow(), requireContext());
         return dialog;
-    }
-
-    @Override
-    public void onStart() {
-        super.onStart();
-        // Set here rather than on the builder, so a password that is too short keeps the dialog open.
-        clearErrorOnEdit(binding.inputBackupPassword, binding.tilBackupPassword);
-        clearErrorOnEdit(binding.inputBackupPasswordConfirm, binding.tilBackupPasswordConfirm);
-        AlertDialog dialog = (AlertDialog) requireDialog();
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> submit());
     }
 
     @Override

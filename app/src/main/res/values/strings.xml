@@ -81,8 +81,8 @@
     <string name="dialog_button_unlock">Unlock</string>
     <string name="dialog_button_close">Close</string>
     <string name="dialog_button_export">Export</string>
-    <string name="dialog_title_export">Protect this backup</string>
-    <string name="dialog_message_export">The file holds each secret\'s name, hint and passphrase hash. A password encrypts it, and can\'t be recovered. Without one, anyone with the file can read it and try to guess your passphrases.</string>
+    <string name="dialog_title_export">Protect backup</string>
+    <string name="dialog_message_export">A password encrypts the file and can\'t be recovered. Without one, anyone with the file can try to guess your passphrases.</string>
 
     <string name="menu_item_save">Save</string>
     <string name="menu_item_delete">Delete</string>
