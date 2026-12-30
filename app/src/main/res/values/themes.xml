@@ -51,23 +51,44 @@
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog.Centered</item>
         <item name="popupTheme">@style/Widget.Material3.PopupMenu</item>
         <item name="toolbarStyle">@style/Widget.Keyheimer.Toolbar</item>
+        <item name="android:actionMenuTextAppearance">@style/TextAppearance.Keyheimer.ActionMenu</item>
+        <item name="actionMenuTextAppearance">@style/TextAppearance.Keyheimer.ActionMenu</item>
     </style>
 
     <style name="Theme.Keyheimer.MediumContrast" parent="ThemeOverlay.Keyheimer.MediumContrast">
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog.Centered</item>
         <item name="popupTheme">@style/Widget.Material3.PopupMenu</item>
         <item name="toolbarStyle">@style/Widget.Keyheimer.Toolbar</item>
+        <item name="android:actionMenuTextAppearance">@style/TextAppearance.Keyheimer.ActionMenu</item>
+        <item name="actionMenuTextAppearance">@style/TextAppearance.Keyheimer.ActionMenu</item>
     </style>
 
     <style name="Theme.Keyheimer.HighContrast" parent="ThemeOverlay.Keyheimer.HighContrast">
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.Material3.MaterialAlertDialog.Centered</item>
         <item name="popupTheme">@style/Widget.Material3.PopupMenu</item>
         <item name="toolbarStyle">@style/Widget.Keyheimer.Toolbar</item>
+        <item name="android:actionMenuTextAppearance">@style/TextAppearance.Keyheimer.ActionMenu</item>
+        <item name="actionMenuTextAppearance">@style/TextAppearance.Keyheimer.ActionMenu</item>
     </style>
 
     <style name="TextAppearance.Keyheimer.ToolbarTitle" parent="TextAppearance.Material3.TitleLarge">
         <item name="android:fontFamily">serif</item>
         <item name="fontFamily">serif</item>
+    </style>
+
+    <style name="Widget.Keyheimer.SectionHeading" parent="">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">24dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:accessibilityHeading">true</item>
+        <item name="android:textAppearance">?attr/textAppearanceLabelLarge</item>
+        <item name="android:textColor">?attr/colorPrimary</item>
+    </style>
+
+    <style name="TextAppearance.Keyheimer.ActionMenu" parent="TextAppearance.Material3.LabelLarge">
+        <item name="android:textAllCaps">false</item>
+        <item name="textAllCaps">false</item>
     </style>
 
     <style name="Widget.Keyheimer.Toolbar" parent="Widget.Material3.Toolbar">

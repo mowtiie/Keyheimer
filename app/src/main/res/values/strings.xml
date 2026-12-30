@@ -14,9 +14,8 @@
     <string name="empty_indicator_main">No secrets yet. Tap + to add one.</string>
     <string name="empty_indicator_search">No secrets match your search.</string>
 
-    <string name="section_details">Details</string>
     <string name="section_passphrase">Passphrase</string>
-    <string name="section_schedule">Reminder schedule</string>
+    <string name="section_schedule">Reminder</string>
 
     <plurals name="field_secret_stats">
         <item quantity="one">Remembered %1$d of %2$d time</item>
@@ -42,19 +41,15 @@
     <string name="notification_channel_name">Passphrase reminders</string>
     <string name="notification_channel_description">Reminders to recall your stored passphrases</string>
 
-    <string name="field_secret_name">Secret name</string>
-    <string name="field_secret_name_helper">e.g. Password manager master password</string>
+    <string name="field_secret_name">Name</string>
     <string name="field_passphrase">Passphrase</string>
-    <string name="field_passphrase_helper_add">What you\'d actually type to unlock it</string>
     <string name="field_passphrase_helper_edit">Leave blank to keep the current passphrase</string>
     <string name="field_passphrase_confirm">Confirm passphrase</string>
-    <string name="field_passphrase_confirm_helper">Re-enter to confirm</string>
-    <string name="field_hint">Hint</string>
-    <string name="field_hint_helper">Having a hint is optional</string>
+    <string name="field_hint">Hint (optional)</string>
     <string name="field_interval_value">Every</string>
-    <string name="field_interval_unit">Interval</string>
+    <string name="field_interval_unit">Unit</string>
     <string name="field_active">Reminders active</string>
-    <string name="field_reminder_time">Reminder time</string>
+    <string name="field_reminder_time">At</string>
     <string name="field_password">Password</string>
     <string name="field_password_helper">At least 6 characters</string>
     <string name="field_password_confirm">Confirm password</string>
@@ -64,7 +59,7 @@
     <string name="field_error_passphrase_mismatch">Passphrases don\'t match</string>
     <string name="field_error_interval_value_required">Enter a number greater than 0</string>
     <string name="field_error_interval_value_range">Enter a number between 1 and %1$d</string>
-    <string name="field_error_verify_passphrase">That doesn\'t match. Try again, or reset this reminder.</string>
+    <string name="field_error_verify_passphrase">That doesn\'t match. Try again.</string>
     <string name="field_error_password_length">Enter at least 6 characters</string>
     <string name="field_error_password_mismatch">Passwords don\'t match</string>
     <string name="field_error_lock_password">Incorrect password</string>
@@ -86,14 +81,14 @@
 
     <string name="dialog_message_delete_secret">This can\'t be undone — you\'ll lose its reminder schedule and history.</string>
     <string name="dialog_message_crash">The app closed unexpectedly last time. You can copy or export it to share with the developer, or dismiss it.</string>
-    <string name="dialog_message_verify_success">You remembered it!</string>
+    <string name="dialog_message_verify_success">You remembered it</string>
     <string name="dialog_message_app_lock">This password locks the app itself — separate from any secret\'s passphrase. Don\'t forget it, there\'s no way to recover it.</string>
 
     <string name="dialog_button_delete">Delete</string>
     <string name="dialog_button_cancel">Cancel</string>
     <string name="dialog_button_verify">Verify</string>
     <string name="dialog_button_done">Done</string>
-    <string name="dialog_button_reset_passphrase">Reset / re-sync passphrase</string>
+    <string name="dialog_button_reset_passphrase">Set a new passphrase</string>
     <string name="dialog_button_save">Save</string>
     <string name="dialog_button_remove">Remove</string>
     <string name="dialog_button_unlock">Unlock</string>
@@ -181,4 +176,14 @@
     <string name="banner_notifications_blocked">Notifications are off, so you won\'t be reminded.</string>
     <string name="banner_exact_alarms_blocked">Exact alarms are off, so reminders may arrive late.</string>
     <string name="banner_button_turn_on">Turn on</string>
+
+    <string name="next_check">Next check %1$s, %2$s</string>
+    <string name="reminders_paused">Reminders are paused</string>
+    <string name="button_show_hint">Show hint</string>
+    <string name="button_checking">Checking…</string>
+    <string name="field_error_verify_passphrase_reset">That doesn\'t match. Try again, or set a new passphrase.</string>
+    <string name="field_error_hint_reveals">The hint can\'t contain the passphrase</string>
+    <string name="dialog_title_discard">Discard changes?</string>
+    <string name="dialog_button_discard">Discard</string>
+    <string name="dialog_button_keep_editing">Keep editing</string>
 </resources>

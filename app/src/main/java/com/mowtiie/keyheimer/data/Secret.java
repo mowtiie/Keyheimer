@@ -29,6 +29,13 @@ public class Secret {
     public Secret() {
     }
 
+    /** So a screen can edit a secret without changing the loaded one until the save succeeds. */
+    public Secret copy() {
+        return new Secret(id, name, salt, hash, iterations, hint, intervalValue, intervalUnit,
+                nextTriggerAt, lastVerifiedAt, successCount, failCount, active,
+                createdAt, updatedAt, reminderHour, reminderMinute);
+    }
+
     public Secret(String id, String name, byte[] salt, String hash, int iterations,
                   String hint, int intervalValue, IntervalUnit intervalUnit,
                   long nextTriggerAt, Long lastVerifiedAt,

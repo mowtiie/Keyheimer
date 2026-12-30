@@ -1,25 +1,37 @@
 package com.mowtiie.keyheimer.ui.dialogs;
 
+import android.app.Dialog;
 import android.content.Intent;
+import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
 import android.text.Editable;
 import android.view.HapticFeedbackConstants;
+import android.view.KeyEvent;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
+import android.view.inputmethod.EditorInfo;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.core.view.WindowInsetsControllerCompat;
 
+import com.google.android.material.bottomsheet.BottomSheetBehavior;
+import com.google.android.material.bottomsheet.BottomSheetDialog;
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment;
+import com.google.android.material.progressindicator.CircularProgressIndicatorSpec;
+import com.google.android.material.progressindicator.IndeterminateDrawable;
 import com.mowtiie.keyheimer.R;
 import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.BottomSheetVerifySecretBinding;
+import com.mowtiie.keyheimer.ui.DateText;
 import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.ui.activities.AddEditSecretActivity;
 import com.mowtiie.keyheimer.util.AppExecutors;
@@ -35,8 +47,9 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
     private static final String ARG_SECRET_ID = "secret_id";
     private static final String STATE_FAILURES = "state_failures";
     private static final String STATE_PASSED = "state_passed";
+    private static final String STATE_HINT_SHOWN = "state_hint_shown";
+    private static final String STATE_CHECKING_SINCE = "state_checking_since";
     private static final int FAILURES_BEFORE_RESET_OPTION = 3;
-    private static final long SUCCESS_AUTO_CLOSE_DELAY_MS = 1500L;
 
     public static VerifySecretBottomSheet newInstance(String secretId) {
         VerifySecretBottomSheet sheet = new VerifySecretBottomSheet();
@@ -52,8 +65,9 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
     private boolean passed;
     private Secret secret;
     private int failureCount = 0;
-    private final Handler autoCloseHandler = new Handler(Looper.getMainLooper());
-    private final Runnable autoCloseRunnable = this::dismissAllowingStateLoss;
+    private boolean hintShown;
+    // Non-zero while a check is running, so a sheet recreated meanwhile can pick up a pass.
+    private long checkingSince;
 
     public String getSecretId() {
         return requireArguments().getString(ARG_SECRET_ID);
@@ -67,6 +81,8 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         if (savedInstanceState != null) {
             failureCount = savedInstanceState.getInt(STATE_FAILURES);
             passed = savedInstanceState.getBoolean(STATE_PASSED);
+            hintShown = savedInstanceState.getBoolean(STATE_HINT_SHOWN);
+            checkingSince = savedInstanceState.getLong(STATE_CHECKING_SINCE);
         }
     }
 
@@ -75,14 +91,23 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         super.onSaveInstanceState(outState);
         outState.putInt(STATE_FAILURES, failureCount);
         outState.putBoolean(STATE_PASSED, passed);
+        outState.putBoolean(STATE_HINT_SHOWN, hintShown);
+        outState.putLong(STATE_CHECKING_SINCE, checkingSince);
     }
 
+    @NonNull
     @Override
-    public void onStart() {
-        super.onStart();
-        if (getDialog() != null && getDialog().getWindow() != null) {
-            SecurityScreenUtil.apply(getDialog().getWindow(), requireContext());
+    public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
+        BottomSheetDialog dialog = (BottomSheetDialog) super.onCreateDialog(savedInstanceState);
+        dialog.getBehavior().setState(BottomSheetBehavior.STATE_EXPANDED);
+        dialog.getBehavior().setSkipCollapsed(true);
+        Window window = dialog.getWindow();
+        if (window != null) {
+            SecurityScreenUtil.apply(window, requireContext());
+            window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE
+                    | WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         }
+        return dialog;
     }
 
     @Nullable
@@ -99,12 +124,27 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         binding.buttonVerify.setOnClickListener(v -> attemptVerify());
         binding.buttonDone.setOnClickListener(v -> dismiss());
         binding.buttonResetPassphrase.setOnClickListener(v -> openResetPassphrase());
+        binding.buttonShowHint.setOnClickListener(v -> {
+            hintShown = true;
+            showHint();
+        });
+        binding.inputPassphrase.setOnEditorActionListener((input, actionId, event) -> {
+            boolean enterKey = event != null && event.getKeyCode() == KeyEvent.KEYCODE_ENTER
+                    && event.getAction() == KeyEvent.ACTION_DOWN;
+            if (actionId == EditorInfo.IME_ACTION_DONE || enterKey) {
+                attemptVerify();
+                return true;
+            }
+            return false;
+        });
 
         if (failureCount >= FAILURES_BEFORE_RESET_OPTION) {
             binding.buttonResetPassphrase.setVisibility(View.VISIBLE);
         }
         if (passed) {
             showSuccessState();
+        } else {
+            binding.inputPassphrase.requestFocus();
         }
         loadSecret(getSecretId());
     }
@@ -124,11 +164,56 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         secret = loaded;
         binding.textSecretName.setText(secret.getName());
         boolean hasHint = secret.getHint() != null && !secret.getHint().isEmpty();
-        binding.tilPassphrase.setHelperText(hasHint ? secret.getHint() : null);
+        binding.buttonShowHint.setVisibility(hasHint && !hintShown ? View.VISIBLE : View.GONE);
+        if (hintShown) {
+            showHint();
+        }
+        Long verifiedAt = secret.getLastVerifiedAt();
+        if (!passed && checkingSince > 0 && verifiedAt != null && verifiedAt >= checkingSince) {
+            onVerifySuccess();
+        } else if (passed) {
+            showNextCheck();
+        }
+    }
+
+    private void showHint() {
+        if (binding == null || secret == null || secret.getHint() == null) {
+            return;
+        }
+        binding.textHint.setText(secret.getHint());
+        binding.textHint.setVisibility(View.VISIBLE);
+        binding.buttonShowHint.setVisibility(View.GONE);
+    }
+
+    private void showNextCheck() {
+        if (binding != null && secret != null) {
+            binding.textNextCheck.setText(secret.isActive()
+                    ? DateText.nextCheck(requireContext(), secret.getNextTriggerAt())
+                    : getString(R.string.reminders_paused));
+        }
+    }
+
+    private void setChecking(boolean checking) {
+        if (binding == null) {
+            return;
+        }
+        binding.buttonVerify.setEnabled(!checking);
+        binding.buttonVerify.setText(checking ? R.string.button_checking : R.string.dialog_button_verify);
+        Drawable spinner = null;
+        if (checking) {
+            CircularProgressIndicatorSpec spec = new CircularProgressIndicatorSpec(
+                    requireContext(), null, 0,
+                    com.google.android.material.R.style.Widget_Material3_CircularProgressIndicator_ExtraSmall);
+            spinner = IndeterminateDrawable.createCircularDrawable(requireContext(), spec);
+        }
+        binding.buttonVerify.setIcon(spinner);
     }
 
     private void attemptVerify() {
         if (secret == null) {
+            return;
+        }
+        if (!binding.buttonVerify.isEnabled()) {
             return;
         }
         char[] attempt = Views.charsOf(binding.inputPassphrase.getText());
@@ -137,7 +222,8 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
             return;
         }
         binding.tilPassphrase.setError(null);
-        binding.buttonVerify.setEnabled(false);
+        checkingSince = System.currentTimeMillis();
+        setChecking(true);
 
         String secretId = secret.getId();
         byte[] salt = secret.getSalt();
@@ -157,13 +243,20 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
             } else {
                 actions.recordMiss(secretId);
             }
-            AppExecutors.getInstance().mainThread(() -> handleResult(matched));
+            Secret updated = dao.getById(secretId);
+            AppExecutors.getInstance().mainThread(() -> {
+                if (updated != null) {
+                    secret = updated;
+                }
+                handleResult(matched);
+            });
         });
     }
 
     private void handleResult(boolean matched) {
+        checkingSince = 0;
         if (binding != null) {
-            binding.buttonVerify.setEnabled(true);
+            setChecking(false);
             triggerHapticFeedback(matched);
         }
         if (matched) {
@@ -196,7 +289,18 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
         }
         binding.groupInput.setVisibility(View.GONE);
         binding.groupSuccess.setVisibility(View.VISIBLE);
-        autoCloseHandler.postDelayed(autoCloseRunnable, SUCCESS_AUTO_CLOSE_DELAY_MS);
+        WindowInsetsControllerCompat insets = keyboard();
+        if (insets != null) {
+            insets.hide(WindowInsetsCompat.Type.ime());
+        }
+        showNextCheck();
+    }
+
+    @Nullable
+    private WindowInsetsControllerCompat keyboard() {
+        Dialog dialog = getDialog();
+        return dialog == null || dialog.getWindow() == null ? null
+                : WindowCompat.getInsetsController(dialog.getWindow(), binding.getRoot());
     }
 
     private void onVerifyFailure() {
@@ -207,7 +311,9 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
             return;
         }
         binding.inputPassphrase.setText(null);
-        binding.tilPassphrase.setError(getString(R.string.field_error_verify_passphrase));
+        binding.tilPassphrase.setError(getString(failureCount >= FAILURES_BEFORE_RESET_OPTION
+                ? R.string.field_error_verify_passphrase_reset
+                : R.string.field_error_verify_passphrase));
         binding.inputPassphrase.requestFocus();
 
         if (failureCount >= FAILURES_BEFORE_RESET_OPTION) {
@@ -224,7 +330,6 @@ public class VerifySecretBottomSheet extends BottomSheetDialogFragment {
 
     @Override
     public void onDestroyView() {
-        autoCloseHandler.removeCallbacks(autoCloseRunnable);
         binding = null;
         super.onDestroyView();
     }

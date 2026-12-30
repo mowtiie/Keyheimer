@@ -1,22 +1,22 @@
 package com.mowtiie.keyheimer.ui.activities;
 
+import android.content.Context;
 import android.os.Bundle;
 import android.text.Editable;
+import android.text.TextWatcher;
 import android.text.format.DateFormat;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.ArrayAdapter;
-import android.widget.AutoCompleteTextView;
+import android.view.WindowManager;
 import android.widget.Toast;
 
 import androidx.activity.EdgeToEdge;
-import androidx.core.graphics.Insets;
-import androidx.core.view.ViewCompat;
-import androidx.core.view.WindowInsetsCompat;
+import androidx.activity.OnBackPressedCallback;
 
 import com.google.android.material.dialog.MaterialAlertDialogBuilder;
 import com.google.android.material.textfield.TextInputEditText;
+import com.google.android.material.textfield.TextInputLayout;
 import com.google.android.material.timepicker.MaterialTimePicker;
 import com.google.android.material.timepicker.TimeFormat;
 import com.mowtiie.keyheimer.R;
@@ -24,9 +24,11 @@ import com.mowtiie.keyheimer.data.Secret;
 import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivityAddEditSecretBinding;
 import com.mowtiie.keyheimer.data.SecretActions;
+import com.mowtiie.keyheimer.ui.DateText;
 import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.HashUtil;
+import com.mowtiie.keyheimer.util.HintCheck;
 import com.mowtiie.keyheimer.util.IntervalConverter;
 import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 
@@ -43,17 +45,30 @@ public class AddEditSecretActivity extends KeyheimerActivity {
     };
     private static final String STATE_HOUR = "state_hour";
     private static final String STATE_MINUTE = "state_minute";
+    private static final String STATE_UNIT = "state_unit";
+    private static final String STATE_PENDING_ID = "state_pending_id";
+    private static final String STATE_PENDING_SINCE = "state_pending_since";
     private static final int DEFAULT_REMINDER_HOUR = 9;
     private static final int DEFAULT_REMINDER_MINUTE = 0;
 
     private ActivityAddEditSecretBinding binding;
     private SecretDao dao;
     private boolean editMode;
-    private boolean saving;
     private boolean restoredState;
     private Secret existingSecret;
+    private int selectedUnit;
     private int selectedHour = DEFAULT_REMINDER_HOUR;
     private int selectedMinute = DEFAULT_REMINDER_MINUTE;
+    // Set while a save is running; kept across rotation so the same secret is never saved twice.
+    private String pendingId;
+    private long pendingSince;
+
+    private final OnBackPressedCallback discardGuard = new OnBackPressedCallback(false) {
+        @Override
+        public void handleOnBackPressed() {
+            confirmDiscard();
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,8 +79,11 @@ public class AddEditSecretActivity extends KeyheimerActivity {
 
         restoredState = savedInstanceState != null;
         if (restoredState) {
+            selectedUnit = savedInstanceState.getInt(STATE_UNIT);
             selectedHour = savedInstanceState.getInt(STATE_HOUR, selectedHour);
             selectedMinute = savedInstanceState.getInt(STATE_MINUTE, selectedMinute);
+            pendingId = savedInstanceState.getString(STATE_PENDING_ID);
+            pendingSince = savedInstanceState.getLong(STATE_PENDING_SINCE);
         }
 
         String secretId = getIntent().getStringExtra(EXTRA_SECRET_ID);
@@ -74,41 +92,79 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         dao = new SecretDao(this);
 
         binding.toolbar.setTitle(editMode ? R.string.toolbar_edit : R.string.toolbar_create);
-        binding.toolbar.setNavigationOnClickListener(v -> finish());
         setSupportActionBar(binding.toolbar);
         if (getSupportActionBar() != null) {
             getSupportActionBar().setDisplayHomeAsUpEnabled(true);
         }
+        getOnBackPressedDispatcher().addCallback(this, discardGuard);
+        Views.applySystemBarInsets(binding.addEditRoot, binding.appBarLayout, binding.scrollContent);
 
-        setUpIntervalUnitDropdown();
-        setUpReminderTimePicker();
-        setUpEdgeToEdgeInsets();
+        binding.inputReminderTime.setOnClickListener(v -> openTimePicker());
+        binding.inputIntervalUnit.setOnItemClickListener((parent, view, position, id) -> {
+            selectedUnit = position;
+            onFormChanged();
+        });
+        binding.switchActive.setOnCheckedChangeListener((button, checked) -> onFormChanged());
 
         if (editMode) {
+            binding.tilPassphrase.setHelperText(getString(R.string.field_passphrase_helper_edit));
             loadExistingSecret(secretId);
         } else {
-            binding.tilPassphrase.setHelperText(getString(R.string.field_passphrase_helper_add));
-            binding.inputIntervalUnit.setText(getResources().getStringArray(R.array.interval_units)[0], false);
+            showUnit();
             updateTimeDisplay();
+            if (!restoredState) {
+                getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
+                binding.inputName.requestFocus();
+            }
         }
+        if (pendingId != null) {
+            awaitPendingSave();
+        }
+    }
+
+    @Override
+    protected void onPostCreate(Bundle savedInstanceState) {
+        super.onPostCreate(savedInstanceState);
+        // Attached once the fields have their restored text, so restoring doesn't count as typing.
+        clearErrorOnEdit(binding.inputName, binding.tilName);
+        clearErrorOnEdit(binding.inputHint, binding.tilHint);
+        clearErrorOnEdit(binding.inputPassphrase, binding.tilPassphrase);
+        clearErrorOnEdit(binding.inputConfirmPassphrase, binding.tilConfirmPassphrase);
+        clearErrorOnEdit(binding.inputIntervalValue, binding.tilIntervalValue);
+        onFormChanged();
+    }
+
+    private void clearErrorOnEdit(TextInputEditText input, TextInputLayout layout) {
+        input.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                layout.setError(null);
+                onFormChanged();
+            }
+        });
     }
 
     @Override
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
+        outState.putInt(STATE_UNIT, selectedUnit);
         outState.putInt(STATE_HOUR, selectedHour);
         outState.putInt(STATE_MINUTE, selectedMinute);
+        outState.putString(STATE_PENDING_ID, pendingId);
+        outState.putLong(STATE_PENDING_SINCE, pendingSince);
     }
 
-    private void setUpIntervalUnitDropdown() {
-        ArrayAdapter<String> adapter = new ArrayAdapter<>(
-                this, android.R.layout.simple_dropdown_item_1line,
-                getResources().getStringArray(R.array.interval_units));
-        binding.inputIntervalUnit.setAdapter(adapter);
-    }
-
-    private void setUpReminderTimePicker() {
-        binding.inputReminderTime.setOnClickListener(v -> openTimePicker());
+    private void showUnit() {
+        binding.inputIntervalUnit.setText(
+                getResources().getStringArray(R.array.interval_units)[selectedUnit], false);
     }
 
     private void openTimePicker() {
@@ -123,6 +179,7 @@ public class AddEditSecretActivity extends KeyheimerActivity {
             selectedHour = picker.getHour();
             selectedMinute = picker.getMinute();
             updateTimeDisplay();
+            onFormChanged();
         });
         picker.show(getSupportFragmentManager(), "reminder_time_picker");
     }
@@ -134,13 +191,62 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         binding.inputReminderTime.setText(DateFormat.getTimeFormat(this).format(calendar.getTime()));
     }
 
-    private void setUpEdgeToEdgeInsets() {
-        ViewCompat.setOnApplyWindowInsetsListener(binding.addEditRoot, (v, windowInsets) -> {
-            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            binding.appBarLayout.setPadding(bars.left, bars.top, bars.right, 0);
-            binding.scrollContent.setPadding(0, 0, 0, bars.bottom);
-            return windowInsets;
-        });
+    private void onFormChanged() {
+        updateNextCheck();
+        discardGuard.setEnabled(hasUnsavedChanges());
+    }
+
+    private void updateNextCheck() {
+        int value = parsePositiveInt(textOf(binding.inputIntervalValue));
+        Secret.IntervalUnit unit = INTERVAL_UNITS[selectedUnit];
+        String preview = null;
+        if (!binding.switchActive.isChecked()) {
+            preview = getString(R.string.reminders_paused);
+        } else if (IntervalConverter.isValidInterval(value, unit)) {
+            long next = scheduleChanged(value, unit, true)
+                    ? IntervalConverter.computeNextTriggerAt(value, unit, selectedHour, selectedMinute)
+                    : existingSecret.getNextTriggerAt();
+            preview = DateText.nextCheck(this, next);
+        }
+        binding.textNextCheck.setText(preview);
+        binding.textNextCheck.setVisibility(preview == null ? View.GONE : View.VISIBLE);
+    }
+
+    private boolean scheduleChanged(int intervalValue, Secret.IntervalUnit unit, boolean active) {
+        return existingSecret == null
+                || existingSecret.getIntervalValue() != intervalValue
+                || existingSecret.getIntervalUnit() != unit
+                || existingSecret.getReminderHour() != selectedHour
+                || existingSecret.getReminderMinute() != selectedMinute
+                || (!existingSecret.isActive() && active);
+    }
+
+    private boolean hasUnsavedChanges() {
+        boolean typedPassphrase = binding.inputPassphrase.length() > 0
+                || binding.inputConfirmPassphrase.length() > 0;
+        if (!editMode) {
+            return typedPassphrase || binding.inputName.length() > 0 || binding.inputHint.length() > 0
+                    || binding.inputIntervalValue.length() > 0;
+        }
+        if (existingSecret == null) {
+            return false;
+        }
+        String hint = existingSecret.getHint() == null ? "" : existingSecret.getHint();
+        return typedPassphrase
+                || !textOf(binding.inputName).equals(existingSecret.getName())
+                || !textOf(binding.inputHint).equals(hint)
+                || !textOf(binding.inputIntervalValue).equals(String.valueOf(existingSecret.getIntervalValue()))
+                || INTERVAL_UNITS[selectedUnit] != existingSecret.getIntervalUnit()
+                || selectedHour != existingSecret.getReminderHour()
+                || selectedMinute != existingSecret.getReminderMinute()
+                || binding.switchActive.isChecked() != existingSecret.isActive();
+    }
+
+    private void confirmDiscard() {
+        SecurityScreenUtil.show(this, new MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.dialog_title_discard)
+                .setPositiveButton(R.string.dialog_button_discard, (dialog, which) -> finish())
+                .setNegativeButton(R.string.dialog_button_keep_editing, null));
     }
 
     private void loadExistingSecret(String secretId) {
@@ -160,17 +266,18 @@ public class AddEditSecretActivity extends KeyheimerActivity {
             binding.inputName.setText(secret.getName());
             binding.inputHint.setText(secret.getHint());
             binding.inputIntervalValue.setText(String.valueOf(secret.getIntervalValue()));
-            binding.inputIntervalUnit.setText(
-                    getResources().getStringArray(R.array.interval_units)[indexOfUnit(secret.getIntervalUnit())],
-                    false);
+            selectedUnit = indexOfUnit(secret.getIntervalUnit());
             selectedHour = secret.getReminderHour();
             selectedMinute = secret.getReminderMinute();
             updateTimeDisplay();
             binding.switchActive.setChecked(secret.isActive());
+        } else {
+            updateTimeDisplay();
         }
-        binding.tilPassphrase.setHelperText(getString(R.string.field_passphrase_helper_edit));
+        showUnit();
         bindStats(secret);
         invalidateOptionsMenu();
+        onFormChanged();
     }
 
     private void bindStats(Secret secret) {
@@ -188,75 +295,85 @@ public class AddEditSecretActivity extends KeyheimerActivity {
     public boolean onCreateOptionsMenu(Menu menu) {
         getMenuInflater().inflate(R.menu.menu_add_edit_secret, menu);
         menu.findItem(R.id.action_delete).setVisible(editMode);
+        menu.findItem(R.id.action_save).setEnabled(pendingId == null);
+        menu.findItem(R.id.action_delete).setEnabled(pendingId == null);
         return true;
     }
 
     @Override
     public boolean onOptionsItemSelected(MenuItem item) {
+        if (item.getItemId() == android.R.id.home) {
+            getOnBackPressedDispatcher().onBackPressed();
+            return true;
+        }
         if (item.getItemId() == R.id.action_save) {
             attemptSave();
             return true;
         }
         if (item.getItemId() == R.id.action_delete) {
-            confirmDelete();
+            if (existingSecret != null) {
+                confirmDelete();
+            }
             return true;
         }
         return super.onOptionsItemSelected(item);
     }
 
+    private void showError(TextInputLayout layout, String message) {
+        layout.setError(message);
+        layout.requestFocus();
+    }
+
     private void attemptSave() {
-        if (saving || (editMode && existingSecret == null)) {
+        if (pendingId != null || (editMode && existingSecret == null)) {
             return;
         }
         String name = textOf(binding.inputName);
         if (name.isEmpty()) {
-            binding.tilName.setError(getString(R.string.field_error_name_required));
+            showError(binding.tilName, getString(R.string.field_error_name_required));
             return;
         }
-        binding.tilName.setError(null);
 
         int intervalValue = parsePositiveInt(textOf(binding.inputIntervalValue));
-        if (intervalValue <= 0) {
-            binding.tilIntervalValue.setError(getString(R.string.field_error_interval_value_required));
-            return;
-        }
-        Secret.IntervalUnit intervalUnit = INTERVAL_UNITS[indexOfUnitLabel(textOf(binding.inputIntervalUnit))];
-        if (!IntervalConverter.isValidInterval(intervalValue, intervalUnit)) {
-            binding.tilIntervalValue.setError(getString(R.string.field_error_interval_value_range,
-                    IntervalConverter.maxIntervalValue(intervalUnit)));
-            return;
-        }
-        binding.tilIntervalValue.setError(null);
+        Secret.IntervalUnit intervalUnit = INTERVAL_UNITS[selectedUnit];
+        String hint = textOf(binding.inputHint);
 
         char[] passphrase = Views.charsOf(binding.inputPassphrase.getText());
         char[] confirmPassphrase = Views.charsOf(binding.inputConfirmPassphrase.getText());
         boolean changingPassphrase = passphrase.length > 0;
 
+        TextInputLayout invalid = null;
+        String message = null;
         if (!editMode && !changingPassphrase) {
-            binding.tilPassphrase.setError(getString(R.string.field_error_passphrase_required));
-            Arrays.fill(confirmPassphrase, '\0');
-            return;
+            invalid = binding.tilPassphrase;
+            message = getString(R.string.field_error_passphrase_required);
+        } else if (changingPassphrase && !Arrays.equals(passphrase, confirmPassphrase)) {
+            invalid = binding.tilConfirmPassphrase;
+            message = getString(R.string.field_error_passphrase_mismatch);
+        } else if (HintCheck.revealsPassphrase(hint, passphrase)) {
+            invalid = binding.tilHint;
+            message = getString(R.string.field_error_hint_reveals);
+        } else if (intervalValue <= 0) {
+            invalid = binding.tilIntervalValue;
+            message = getString(R.string.field_error_interval_value_required);
+        } else if (!IntervalConverter.isValidInterval(intervalValue, intervalUnit)) {
+            invalid = binding.tilIntervalValue;
+            message = getString(R.string.field_error_interval_value_range,
+                    IntervalConverter.maxIntervalValue(intervalUnit));
         }
-        if (changingPassphrase && !Arrays.equals(passphrase, confirmPassphrase)) {
-            binding.tilConfirmPassphrase.setError(getString(R.string.field_error_passphrase_mismatch));
+        Arrays.fill(confirmPassphrase, '\0');
+        if (invalid != null) {
             Arrays.fill(passphrase, '\0');
-            Arrays.fill(confirmPassphrase, '\0');
+            showError(invalid, message);
             return;
         }
-        binding.tilPassphrase.setError(null);
-        binding.tilConfirmPassphrase.setError(null);
 
-        String hint = textOf(binding.inputHint);
         boolean active = binding.switchActive.isChecked();
-
-        Secret secret = existingSecret != null ? existingSecret : new Secret();
-        boolean scheduleChanged = existingSecret == null
-                || secret.getIntervalValue() != intervalValue
-                || secret.getIntervalUnit() != intervalUnit
-                || secret.getReminderHour() != selectedHour
-                || secret.getReminderMinute() != selectedMinute
-                || (!secret.isActive() && active);
-        secret.setId(existingSecret != null ? existingSecret.getId() : UUID.randomUUID().toString());
+        boolean rescheduled = scheduleChanged(intervalValue, intervalUnit, active);
+        Secret secret = existingSecret != null ? existingSecret.copy() : new Secret();
+        if (existingSecret == null) {
+            secret.setId(UUID.randomUUID().toString());
+        }
         secret.setName(name);
         secret.setHint(hint.isEmpty() ? null : hint);
         secret.setIntervalValue(intervalValue);
@@ -264,18 +381,24 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         secret.setActive(active);
         secret.setReminderHour(selectedHour);
         secret.setReminderMinute(selectedMinute);
-        if (scheduleChanged) {
+        if (rescheduled) {
             secret.setNextTriggerAt(IntervalConverter.computeNextTriggerAt(
                     intervalValue, intervalUnit, selectedHour, selectedMinute));
         }
 
-        Arrays.fill(confirmPassphrase, '\0');
-
-        saving = true;
+        pendingId = secret.getId();
+        pendingSince = System.currentTimeMillis();
+        showSaving(true);
         persistAndSchedule(secret, changingPassphrase ? passphrase : null);
     }
 
+    private void showSaving(boolean saving) {
+        binding.progressSaving.setVisibility(saving ? View.VISIBLE : View.INVISIBLE);
+        invalidateOptionsMenu();
+    }
+
     private void persistAndSchedule(Secret secret, char[] passphrase) {
+        Context appContext = getApplicationContext();
         AppExecutors.getInstance().diskIO().execute(() -> {
             if (passphrase != null) {
                 byte[] salt = HashUtil.generateSalt();
@@ -284,17 +407,44 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 secret.setIterations(iterations);
                 secret.setHash(HashUtil.hash(passphrase, salt, iterations));
                 Arrays.fill(passphrase, '\0');
+            } else if (secret.getHint() != null && HashUtil.verify(secret.getHint().toCharArray(),
+                    secret.getSalt(), secret.getIterations(), secret.getHash())) {
+                // With the passphrase left unchanged, only a hint that is exactly it can be caught.
+                AppExecutors.getInstance().mainThread(() -> {
+                    pendingId = null;
+                    showSaving(false);
+                    showError(binding.tilHint, getString(R.string.field_error_hint_reveals));
+                });
+                return;
             }
-            boolean saved = new SecretActions(getApplicationContext()).save(secret, !editMode);
-            AppExecutors.getInstance().mainThread(() -> {
-                if (!saved) {
-                    saving = false;
-                    Toast.makeText(this, R.string.toast_secret_save_failed, Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                finish();
-            });
+            boolean saved = new SecretActions(appContext).save(secret, !editMode);
+            AppExecutors.getInstance().mainThread(() -> onSaveFinished(saved));
         });
+    }
+
+    /** A save started before rotation is still queued ahead of this on the single disk thread. */
+    private void awaitPendingSave() {
+        showSaving(true);
+        String id = pendingId;
+        long since = pendingSince;
+        AppExecutors.getInstance().diskIO().execute(() -> {
+            Secret stored = dao.getById(id);
+            boolean saved = stored != null && stored.getUpdatedAt() >= since;
+            AppExecutors.getInstance().mainThread(() -> onSaveFinished(saved));
+        });
+    }
+
+    private void onSaveFinished(boolean saved) {
+        if (isDestroyed() || isFinishing()) {
+            return;
+        }
+        if (saved) {
+            finish();
+            return;
+        }
+        pendingId = null;
+        showSaving(false);
+        Toast.makeText(this, R.string.toast_secret_save_failed, Toast.LENGTH_SHORT).show();
     }
 
     private void confirmDelete() {
@@ -319,11 +469,6 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         return editable == null ? "" : editable.toString().trim();
     }
 
-    private static String textOf(AutoCompleteTextView autoCompleteTextView) {
-        Editable editable = autoCompleteTextView.getText();
-        return editable == null ? "" : editable.toString().trim();
-    }
-
     private static int parsePositiveInt(String text) {
         try {
             return Integer.parseInt(text);
@@ -335,16 +480,6 @@ public class AddEditSecretActivity extends KeyheimerActivity {
     private static int indexOfUnit(Secret.IntervalUnit unit) {
         for (int i = 0; i < INTERVAL_UNITS.length; i++) {
             if (INTERVAL_UNITS[i] == unit) {
-                return i;
-            }
-        }
-        return 0;
-    }
-
-    private int indexOfUnitLabel(String label) {
-        String[] labels = getResources().getStringArray(R.array.interval_units);
-        for (int i = 0; i < labels.length; i++) {
-            if (labels[i].equals(label)) {
                 return i;
             }
         }
