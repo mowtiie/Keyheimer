@@ -3,8 +3,11 @@ package com.mowtiie.keyheimer.ui.activities;
 import android.app.Dialog;
 import android.content.Context;
 import android.content.SharedPreferences;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
+import android.provider.OpenableColumns;
 import android.text.Editable;
 import android.widget.Toast;
 
@@ -30,8 +33,10 @@ import com.mowtiie.keyheimer.data.SecretDao;
 import com.mowtiie.keyheimer.databinding.ActivitySettingsBinding;
 import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.ui.Views;
+import com.mowtiie.keyheimer.ui.dialogs.BackupPasswordDialog;
 import com.mowtiie.keyheimer.util.AppExecutors;
 import com.mowtiie.keyheimer.util.AppLockManager;
+import com.mowtiie.keyheimer.util.BackupCrypto;
 import com.mowtiie.keyheimer.util.BackupManager;
 import com.mowtiie.keyheimer.util.BuildInfo;
 import com.mowtiie.keyheimer.util.PreferenceKeys;
@@ -39,13 +44,18 @@ import com.mowtiie.keyheimer.util.SecurityScreenUtil;
 import com.mowtiie.keyheimer.util.ThemeUtil;
 import com.mowtiie.keyheimer.util.UnlockPrompt;
 
+import org.json.JSONException;
+
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.text.SimpleDateFormat;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -78,7 +88,8 @@ public class SettingsActivity extends KeyheimerActivity {
         }
     }
 
-    public static class SettingsFragment extends PreferenceFragmentCompat {
+    public static class SettingsFragment extends PreferenceFragmentCompat
+            implements BackupPasswordDialog.Host {
 
         private static final int TAPS_FOR_EASTER_EGG = 7;
 
@@ -88,7 +99,7 @@ public class SettingsActivity extends KeyheimerActivity {
         private final ActivityResultLauncher<String> exportLauncher = registerForActivityResult(
                 new ActivityResultContracts.CreateDocument("application/json"), uri -> {
                     if (uri != null) {
-                        performExport(uri);
+                        showDialog(BackupPasswordDialog.forExport(uri));
                     }
                 });
 
@@ -256,12 +267,7 @@ public class SettingsActivity extends KeyheimerActivity {
             Preference exportPreference = findPreference(PreferenceKeys.KEY_BACKUP_EXPORT);
             if (exportPreference != null) {
                 exportPreference.setOnPreferenceClickListener(clicked -> {
-                    SecurityScreenUtil.show(requireContext(), new MaterialAlertDialogBuilder(requireContext())
-                            .setTitle(R.string.dialog_title_export)
-                            .setMessage(R.string.dialog_message_export)
-                            .setPositiveButton(R.string.dialog_button_export,
-                                    (dialog, which) -> exportLauncher.launch(defaultBackupFilename()))
-                            .setNegativeButton(R.string.dialog_button_cancel, null));
+                    exportLauncher.launch(defaultBackupFilename());
                     return true;
                 });
             }
@@ -280,50 +286,133 @@ public class SettingsActivity extends KeyheimerActivity {
             return "keyheimer-backup-" + timestamp + ".json";
         }
 
-        private void performExport(Uri uri) {
+        private void showDialog(BackupPasswordDialog dialog) {
+            if (!getChildFragmentManager().isStateSaved()) {
+                dialog.show(getChildFragmentManager(), BackupPasswordDialog.TAG);
+            }
+        }
+
+        @Override
+        public void exportBackup(Uri uri, @Nullable char[] password) {
             Context appContext = requireContext().getApplicationContext();
             AppExecutors.getInstance().diskIO().execute(() -> {
-                List<Secret> secrets = secretDao.getAll();
-                if (secrets.isEmpty()) {
-                    AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_export_no_secrets));
-                    return;
-                }
-                try (OutputStream out = appContext.getContentResolver().openOutputStream(uri, "wt")) {
-                    if (out == null) {
-                        throw new IOException("Unable to open output stream");
+                int message = R.string.toast_export_successful;
+                try {
+                    List<Secret> secrets = secretDao.getAll();
+                    if (secrets.isEmpty()) {
+                        message = R.string.toast_export_no_secrets;
+                        deleteIfEmpty(appContext, uri);
+                    } else {
+                        // Built fully before the file is opened, so a failure leaves no half a backup.
+                        byte[] content = backupOf(secrets, password);
+                        try (OutputStream out = appContext.getContentResolver().openOutputStream(uri, "wt")) {
+                            if (out == null) {
+                                throw new IOException("Unable to open output stream");
+                            }
+                            out.write(content);
+                        }
                     }
-
-                    BackupManager.exportToJson(secrets, out);
-                    AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_export_successful));
                 } catch (Exception e) {
-                    AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_export_failed));
+                    message = R.string.toast_export_failed;
+                } finally {
+                    if (password != null) {
+                        Arrays.fill(password, '\0');
+                    }
                 }
+                int result = message;
+                AppExecutors.getInstance().mainThread(() -> showToast(result));
             });
+        }
+
+        private static byte[] backupOf(List<Secret> secrets, @Nullable char[] password)
+                throws IOException, JSONException, GeneralSecurityException {
+            ByteArrayOutputStream plain = new ByteArrayOutputStream();
+            BackupManager.exportToJson(secrets, plain);
+            if (password == null) {
+                return plain.toByteArray();
+            }
+            return BackupCrypto.encrypt(plain.toByteArray(), password).getBytes(StandardCharsets.UTF_8);
+        }
+
+        @Override
+        public void cancelExport(Uri uri) {
+            Context appContext = requireContext().getApplicationContext();
+            AppExecutors.getInstance().diskIO().execute(() -> deleteIfEmpty(appContext, uri));
+        }
+
+        /** The picker already made the file. An existing backup the user picked is left alone. */
+        private static void deleteIfEmpty(Context context, Uri uri) {
+            try (Cursor cursor = context.getContentResolver().query(
+                    uri, new String[]{OpenableColumns.SIZE}, null, null, null)) {
+                if (cursor != null && cursor.moveToFirst() && !cursor.isNull(0) && cursor.getLong(0) == 0) {
+                    DocumentsContract.deleteDocument(context.getContentResolver(), uri);
+                }
+            } catch (Exception e) {
+                // Leaving an empty file behind is harmless.
+            }
         }
 
         private void performImport(Uri uri) {
             Context appContext = requireContext().getApplicationContext();
             AppExecutors.getInstance().diskIO().execute(() -> {
-                try (InputStream in = appContext.getContentResolver().openInputStream(uri)) {
-                    if (in == null) {
-                        throw new IOException("Unable to open input stream");
+                try {
+                    String text = readBackup(appContext, uri);
+                    if (BackupCrypto.isEncrypted(text)) {
+                        AppExecutors.getInstance().mainThread(() -> askImportPassword(uri, false));
+                    } else {
+                        importSecrets(appContext, text);
                     }
-
-                    List<Secret> parsed = BackupManager.importFromJson(in);
-                    List<Secret> imported = BackupManager.withoutDuplicates(secretDao.getAll(), parsed);
-                    int skipped = parsed.size() - imported.size();
-                    new SecretActions(appContext).importAll(imported);
-                    // Built from the app context: the screen may be gone by the time the import finishes.
-                    String message = skipped == 0
-                            ? appContext.getResources().getQuantityString(
-                                    R.plurals.toast_import_successful, imported.size(), imported.size())
-                            : appContext.getResources().getQuantityString(
-                                    R.plurals.toast_import_skipped, skipped, imported.size(), skipped);
-                    AppExecutors.getInstance().mainThread(() -> showToast(message));
                 } catch (Exception e) {
                     AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_import_failed));
                 }
             });
+        }
+
+        @Override
+        public void importEncryptedBackup(Uri uri, char[] password) {
+            Context appContext = requireContext().getApplicationContext();
+            AppExecutors.getInstance().diskIO().execute(() -> {
+                try {
+                    byte[] plain = BackupCrypto.decrypt(readBackup(appContext, uri), password);
+                    importSecrets(appContext, new String(plain, StandardCharsets.UTF_8));
+                } catch (GeneralSecurityException e) {
+                    AppExecutors.getInstance().mainThread(() -> askImportPassword(uri, true));
+                } catch (Exception e) {
+                    AppExecutors.getInstance().mainThread(() -> showToast(R.string.toast_import_failed));
+                } finally {
+                    Arrays.fill(password, '\0');
+                }
+            });
+        }
+
+        private void askImportPassword(Uri uri, boolean wrongPassword) {
+            if (isAdded()) {
+                showDialog(BackupPasswordDialog.forImport(uri, wrongPassword));
+            }
+        }
+
+        private static String readBackup(Context context, Uri uri) throws IOException {
+            try (InputStream in = context.getContentResolver().openInputStream(uri)) {
+                if (in == null) {
+                    throw new IOException("Unable to open input stream");
+                }
+                return BackupManager.readText(in);
+            }
+        }
+
+        /** Runs on the disk thread. */
+        private void importSecrets(Context appContext, String json) throws JSONException {
+            List<Secret> parsed = BackupManager.parse(json);
+            List<Secret> imported = BackupManager.withoutDuplicates(secretDao.getAll(), parsed);
+            int skipped = parsed.size() - imported.size();
+            new SecretActions(appContext).importAll(imported);
+            // Built from the app context: the screen may be gone by the time the import finishes.
+            String message = skipped == 0
+                    ? appContext.getResources().getQuantityString(
+                            R.plurals.toast_import_successful, imported.size(), imported.size())
+                    : appContext.getResources().getQuantityString(
+                            R.plurals.toast_import_skipped, skipped, imported.size(), skipped);
+            AppExecutors.getInstance().mainThread(() -> showToast(message));
         }
 
         private void showToast(int stringRes) {

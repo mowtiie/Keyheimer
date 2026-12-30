@@ -25,7 +25,7 @@ import java.util.UUID;
 public final class BackupManager {
 
     private static final int SCHEMA_VERSION = 1;
-    private static final int MAX_IMPORT_CHARS = 5_000_000;
+    private static final int MAX_IMPORT_CHARS = 20_000_000;
     private static final int MAX_IMPORT_SECRETS = 1000;
     private static final int MAX_NAME_LENGTH = 200;
     private static final int MAX_HINT_LENGTH = 1000;
@@ -56,6 +56,11 @@ public final class BackupManager {
     }
 
     public static List<Secret> importFromJson(InputStream inputStream) throws JSONException, IOException {
+        return parse(readText(inputStream));
+    }
+
+    /** The whole file, refused if it is too large to be a backup. */
+    public static String readText(InputStream inputStream) throws IOException {
         StringBuilder builder = new StringBuilder();
         try (Reader reader = new InputStreamReader(inputStream, StandardCharsets.UTF_8)) {
             char[] buffer = new char[4096];
@@ -67,8 +72,11 @@ public final class BackupManager {
                 }
             }
         }
+        return builder.toString();
+    }
 
-        JSONObject root = new JSONObject(builder.toString());
+    public static List<Secret> parse(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
         int schemaVersion = root.optInt("schemaVersion", 1);
         if (schemaVersion < 1 || schemaVersion > SCHEMA_VERSION) {
             throw new JSONException("Unsupported schema version: " + schemaVersion);

@@ -80,8 +80,8 @@
     <string name="dialog_button_unlock">Unlock</string>
     <string name="dialog_button_close">Close</string>
     <string name="dialog_button_export">Export</string>
-    <string name="dialog_title_export">Export backup</string>
-    <string name="dialog_message_export">The backup file is not encrypted. It contains the name, hint and passphrase hash of every secret. Keep it somewhere private.</string>
+    <string name="dialog_title_export">Protect this backup</string>
+    <string name="dialog_message_export">The file holds each secret\'s name, hint and passphrase hash. A password encrypts it, and can\'t be recovered. Without one, anyone with the file can read it and try to guess your passphrases.</string>
 
     <string name="menu_item_save">Save</string>
     <string name="menu_item_delete">Delete</string>
@@ -170,4 +170,18 @@
     <string name="preference_app_lock_summary_no_screen_lock">Set a screen lock on this phone to use this</string>
     <string name="dialog_title_lock_removed">App lock is off</string>
     <string name="dialog_message_lock_removed">Keyheimer now locks with your phone\'s screen lock instead of its own password, and this phone has none. Set one in the phone\'s settings, then turn App lock on again.</string>
+
+    <string name="dialog_button_export_plain">Export without password</string>
+    <string name="dialog_title_import_password">Encrypted backup</string>
+    <string name="dialog_message_import_password">Enter the password this backup was exported with.</string>
+    <string name="dialog_button_import">Import</string>
+    <string name="field_backup_password">Backup password</string>
+    <string name="field_backup_password_confirm">Confirm backup password</string>
+    <plurals name="field_error_backup_password_length">
+        <item quantity="one">Use at least %d character</item>
+        <item quantity="other">Use at least %d characters</item>
+    </plurals>
+    <string name="field_error_backup_password_mismatch">Passwords don\'t match</string>
+    <string name="field_error_backup_password_required">Enter the password</string>
+    <string name="field_error_backup_password_wrong">Wrong password, or the file is damaged</string>
 </resources>
