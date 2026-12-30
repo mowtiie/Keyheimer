@@ -232,7 +232,6 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
 
     private void setUpEdgeToEdgeInsets() {
         int listBasePadding = getResources().getDimensionPixelSize(R.dimen.list_bottom_padding);
-        int fabBaseMargin = getResources().getDimensionPixelSize(R.dimen.fab_margin);
         View fabs = binding.fabContainer;
 
         ViewCompat.setOnApplyWindowInsetsListener(binding.mainRoot, (v, windowInsets) -> {
@@ -244,9 +243,9 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
 
             ViewGroup.MarginLayoutParams fabParams =
                     (ViewGroup.MarginLayoutParams) fabs.getLayoutParams();
-            fabParams.leftMargin = fabBaseMargin + bars.left;
-            fabParams.rightMargin = fabBaseMargin + bars.right;
-            fabParams.bottomMargin = fabBaseMargin + bars.bottom;
+            fabParams.leftMargin = bars.left;
+            fabParams.rightMargin = bars.right;
+            fabParams.bottomMargin = bars.bottom;
             fabs.setLayoutParams(fabParams);
 
             return windowInsets;
