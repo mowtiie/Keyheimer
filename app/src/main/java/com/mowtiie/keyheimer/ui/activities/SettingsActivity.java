@@ -298,7 +298,7 @@ public class SettingsActivity extends KeyheimerActivity {
             AppExecutors.getInstance().diskIO().execute(() -> {
                 int message = R.string.toast_export_successful;
                 try {
-                    List<Secret> secrets = secretDao.getAll();
+                    List<Secret> secrets = secretDao.getAllWithHistory();
                     if (secrets.isEmpty()) {
                         message = R.string.toast_export_no_secrets;
                         deleteIfEmpty(appContext, uri);

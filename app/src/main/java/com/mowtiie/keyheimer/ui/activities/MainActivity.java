@@ -423,7 +423,7 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
 
     private void deleteSecretWithUndo(Secret secret) {
         AppExecutors.getInstance().diskIO().execute(() -> {
-            actions.delete(secret.getId());
+            actions.deleteForUndo(secret);
             AppExecutors.getInstance().mainThread(() -> {
                 loadSecrets();
                 showUndoSnackbar(secret);

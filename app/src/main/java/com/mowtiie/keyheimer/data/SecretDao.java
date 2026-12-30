@@ -37,6 +37,7 @@ public class SecretDao {
                 secret.setCreatedAt(now);
                 secret.setUpdatedAt(now);
                 db.insertOrThrow(TABLE_NAME, null, toContentValues(secret));
+                insertHistory(db, secret);
             }
             db.setTransactionSuccessful();
         } finally {
@@ -148,7 +149,51 @@ public class SecretDao {
 
     public boolean restore(Secret secret) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
-        return db.insert(TABLE_NAME, null, toContentValues(secret)) != -1L;
+        db.beginTransaction();
+        try {
+            if (db.insert(TABLE_NAME, null, toContentValues(secret)) == -1L) {
+                return false;
+            }
+            insertHistory(db, secret);
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    /** Oldest first. */
+    public List<Check> getHistory(String secretId) {
+        SQLiteDatabase db = dbHelper.getReadableDatabase();
+        List<Check> history = new ArrayList<>();
+        try (Cursor cursor = db.query(
+                CHECKS_TABLE_NAME, new String[]{CHECKS_COLUMN_CHECKED_AT, CHECKS_COLUMN_PASSED},
+                CHECKS_COLUMN_SECRET_ID + " = ?", new String[]{secretId},
+                null, null,
+                CHECKS_COLUMN_CHECKED_AT + " ASC, " + CHECKS_COLUMN_ID + " ASC")) {
+            while (cursor.moveToNext()) {
+                history.add(new Check(cursor.getLong(0), cursor.getInt(1) != 0));
+            }
+        }
+        return history;
+    }
+
+    public List<Secret> getAllWithHistory() {
+        List<Secret> secrets = getAll();
+        for (Secret secret : secrets) {
+            secret.setHistory(getHistory(secret.getId()));
+        }
+        return secrets;
+    }
+
+    private void insertHistory(SQLiteDatabase db, Secret secret) {
+        for (Check check : secret.getHistory()) {
+            ContentValues values = new ContentValues();
+            values.put(CHECKS_COLUMN_SECRET_ID, secret.getId());
+            values.put(CHECKS_COLUMN_CHECKED_AT, check.getCheckedAt());
+            values.put(CHECKS_COLUMN_PASSED, check.isPassed() ? 1 : 0);
+            db.insertOrThrow(CHECKS_TABLE_NAME, null, values);
+        }
     }
 
     public void updateNextTrigger(String id, long nextTriggerAt) {
@@ -196,6 +241,13 @@ public class SecretDao {
         values.put(COLUMN_UPDATED_AT, secret.getUpdatedAt());
         values.put(COLUMN_REMINDER_HOUR, secret.getReminderHour());
         values.put(COLUMN_REMINDER_MINUTE, secret.getReminderMinute());
+        values.put(COLUMN_GROW_INTERVAL, secret.isGrowInterval() ? 1 : 0);
+        values.put(COLUMN_MULTIPLIER, secret.getMultiplier());
+        if (secret.getDueAt() != null) {
+            values.put(COLUMN_DUE_AT, secret.getDueAt());
+        } else {
+            values.putNull(COLUMN_DUE_AT);
+        }
         return values;
     }
 
@@ -222,6 +274,10 @@ public class SecretDao {
         secret.setUpdatedAt(cursor.getLong(cursor.getColumnIndexOrThrow(COLUMN_UPDATED_AT)));
         secret.setReminderHour(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_REMINDER_HOUR)));
         secret.setReminderMinute(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_REMINDER_MINUTE)));
+        secret.setGrowInterval(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROW_INTERVAL)) != 0);
+        secret.setMultiplier(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MULTIPLIER)));
+        int dueIndex = cursor.getColumnIndexOrThrow(COLUMN_DUE_AT);
+        secret.setDueAt(cursor.isNull(dueIndex) ? null : cursor.getLong(dueIndex));
         return secret;
     }
 }

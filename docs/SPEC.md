@@ -41,9 +41,9 @@ Screens call `SecretDao` directly. All database and hashing work runs on the sin
 - Cloud backup and device transfer are disabled.
 - A crash report (stack trace, app and device version) is saved in private storage and offered at the next start. It is never sent.
 
-## Data model (database version 1)
+## Data model (database version 2)
 
-`keyheimer.db`, one table, `secrets`:
+`keyheimer.db` has two tables. `secrets`:
 
 | Column | Meaning |
 |---|---|
@@ -56,12 +56,19 @@ Screens call `SecretDao` directly. All database and hashing work runs on the sin
 | `success_count`, `fail_count` | check results |
 | `is_active` | 0 when paused |
 | `created_at`, `updated_at` | epoch milliseconds |
+| `grow_interval` | 1 if the interval grows with successful checks, default 0 |
+| `multiplier` | 1, 2, 4 or 8, applied to the interval, default 1 |
+| `due_at` | when an unanswered reminder fired, else null |
+
+`checks` holds the history: `id`, `secret_id` (deleted with its secret), `checked_at` and `passed`, at most the latest 100 per secret. Version 2 added it and the last three columns in 1.3.
 
 ## Backup format (schema version 1)
 
-Unencrypted JSON: `schemaVersion`, `exportedAt` and `secrets`. Each secret has `name`, `hint`, `salt` (Base64), `hash`, `iterations`, `intervalValue`, `intervalUnit`, `reminderHour`, `reminderMinute`, `nextTriggerAt`, `lastVerifiedAt`, `successCount`, `failCount` and `active`.
+JSON: `schemaVersion`, `exportedAt` and `secrets`. Each secret has `name`, `hint`, `salt` (Base64), `hash`, `iterations`, `intervalValue`, `intervalUnit`, `reminderHour`, `reminderMinute`, `nextTriggerAt`, `lastVerifiedAt`, `successCount`, `failCount`, `active`, and since 1.3 `growInterval`, `multiplier`, `dueAt` and `history` (`checkedAt`, `passed`). The new fields are optional and the schema version stays 1, so older files import with defaults and 1.2 can read a plain 1.3 file.
 
-Import is treated as untrusted: at most 5,000,000 characters and 1000 secrets, names up to 200 characters, hints up to 1000, salts of 8 to 64 bytes, 10,000 to 2,000,000 iterations and 32-byte hashes. Imported secrets get new ids. A secret with the same salt and hash as an existing one is skipped. All are inserted in one transaction.
+A password-protected backup wraps that JSON in an envelope: `format` (`keyheimer-encrypted-backup`), `version` 1, `iterations`, `salt`, `iv` and `data` (AES-256-GCM, PBKDF2-HMAC-SHA256 key, 600,000 iterations; 100,000 to 2,000,000 accepted). Passwords are at least 8 characters and can't be recovered. 1.2 can't open these.
+
+Import is treated as untrusted: at most 20,000,000 characters and 1000 secrets, names up to 200 characters, hints up to 1000, salts of 8 to 64 bytes, 10,000 to 2,000,000 iterations and 32-byte hashes, a multiplier of 1, 2, 4 or 8 and at most 100 history entries. Imported secrets get new ids. A secret with the same salt and hash as an existing one is skipped. All are inserted in one transaction.
 
 ## Scheduling
 

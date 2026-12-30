@@ -35,6 +35,12 @@ public final class SecretActions {
         ReminderScheduler.cancelReminder(context, id);
     }
 
+    /** Reads the history into {@code secret} first, so that {@link #restore} can bring it back. */
+    public void deleteForUndo(Secret secret) {
+        secret.setHistory(dao.getHistory(secret.getId()));
+        delete(secret.getId());
+    }
+
     public boolean restore(Secret secret) {
         if (secret.isActive() && secret.getNextTriggerAt() < System.currentTimeMillis()) {
             secret.setNextTriggerAt(nextFromNow(secret));

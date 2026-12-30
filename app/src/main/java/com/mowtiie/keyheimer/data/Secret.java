@@ -1,5 +1,8 @@
 package com.mowtiie.keyheimer.data;
 
+import java.util.ArrayList;
+import java.util.List;
+
 public class Secret {
 
     public enum IntervalUnit {
@@ -25,15 +28,59 @@ public class Secret {
     private long updatedAt;
     private int reminderHour;
     private int reminderMinute;
+    private boolean growInterval;
+    private int multiplier = 1;
+    private Long dueAt;
+    // Only filled where the history travels with the secret: backups, and undoing a delete.
+    private List<Check> history = new ArrayList<>();
 
     public Secret() {
     }
 
     /** So a screen can edit a secret without changing the loaded one until the save succeeds. */
     public Secret copy() {
-        return new Secret(id, name, salt, hash, iterations, hint, intervalValue, intervalUnit,
+        Secret copy = new Secret(id, name, salt, hash, iterations, hint, intervalValue, intervalUnit,
                 nextTriggerAt, lastVerifiedAt, successCount, failCount, active,
                 createdAt, updatedAt, reminderHour, reminderMinute);
+        copy.growInterval = growInterval;
+        copy.multiplier = multiplier;
+        copy.dueAt = dueAt;
+        copy.history = new ArrayList<>(history);
+        return copy;
+    }
+
+    public boolean isGrowInterval() {
+        return growInterval;
+    }
+
+    public void setGrowInterval(boolean growInterval) {
+        this.growInterval = growInterval;
+    }
+
+    public int getMultiplier() {
+        return multiplier;
+    }
+
+    public void setMultiplier(int multiplier) {
+        this.multiplier = multiplier;
+    }
+
+    /** When the unanswered reminder fired, or null if nothing is waiting. */
+    public Long getDueAt() {
+        return dueAt;
+    }
+
+    public void setDueAt(Long dueAt) {
+        this.dueAt = dueAt;
+    }
+
+    /** Oldest first. */
+    public List<Check> getHistory() {
+        return history;
+    }
+
+    public void setHistory(List<Check> history) {
+        this.history = history;
     }
 
     public Secret(String id, String name, byte[] salt, String hash, int iterations,

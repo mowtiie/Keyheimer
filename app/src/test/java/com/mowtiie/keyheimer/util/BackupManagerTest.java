@@ -2,11 +2,13 @@ package com.mowtiie.keyheimer.util;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
+import com.mowtiie.keyheimer.data.Check;
 import com.mowtiie.keyheimer.data.Secret;
 
 import org.json.JSONException;
@@ -78,6 +80,67 @@ public class BackupManagerTest {
         assertEquals(original.getSuccessCount(), imported.getSuccessCount());
         assertEquals(original.getFailCount(), imported.getFailCount());
         assertTrue(imported.isActive());
+    }
+
+    @Test
+    public void roundTrip_keepsGrowthDueAndHistory() throws Exception {
+        Secret original = secret();
+        original.setGrowInterval(true);
+        original.setMultiplier(4);
+        original.setDueAt(1_750_000_000_000L);
+        original.setHistory(java.util.Arrays.asList(new Check(1L, false), new Check(2L, true)));
+
+        Secret imported = importFrom(export(original)).get(0);
+
+        assertTrue(imported.isGrowInterval());
+        assertEquals(4, imported.getMultiplier());
+        assertEquals(Long.valueOf(1_750_000_000_000L), imported.getDueAt());
+        assertEquals(2, imported.getHistory().size());
+        assertEquals(1L, imported.getHistory().get(0).getCheckedAt());
+        assertFalse(imported.getHistory().get(0).isPassed());
+        assertTrue(imported.getHistory().get(1).isPassed());
+    }
+
+    @Test
+    public void import_givesAFileFromBefore13TheDefaults() throws Exception {
+        org.json.JSONObject root = new org.json.JSONObject(
+                new String(export(secret()), StandardCharsets.UTF_8));
+        org.json.JSONObject old = root.getJSONArray("secrets").getJSONObject(0);
+        for (String key : new String[]{"growInterval", "multiplier", "dueAt", "history"}) {
+            old.remove(key);
+        }
+
+        Secret imported = importFrom(root.toString()).get(0);
+
+        assertFalse(imported.isGrowInterval());
+        assertEquals(1, imported.getMultiplier());
+        assertNull(imported.getDueAt());
+        assertTrue(imported.getHistory().isEmpty());
+    }
+
+    @Test
+    public void import_rejectsAnImpossibleMultiplier() throws Exception {
+        for (int multiplier : new int[]{0, 3, 16, -8}) {
+            Secret bad = secret();
+            bad.setMultiplier(multiplier);
+            byte[] json = export(bad);
+
+            assertThrows(JSONException.class, () -> importFrom(json));
+        }
+    }
+
+    @Test
+    public void import_rejectsTooMuchHistoryOrANegativeTime() throws Exception {
+        Secret crowded = secret();
+        crowded.setHistory(Collections.nCopies(BackupManager.MAX_HISTORY + 1, new Check(1L, true)));
+        Secret negative = secret();
+        negative.setHistory(Collections.singletonList(new Check(-1L, true)));
+
+        byte[] crowdedJson = export(crowded);
+        byte[] negativeJson = export(negative);
+
+        assertThrows(JSONException.class, () -> importFrom(crowdedJson));
+        assertThrows(JSONException.class, () -> importFrom(negativeJson));
     }
 
     @Test

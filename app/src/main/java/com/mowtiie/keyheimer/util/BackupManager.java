@@ -2,6 +2,7 @@ package com.mowtiie.keyheimer.util;
 
 import java.util.Base64;
 
+import com.mowtiie.keyheimer.data.Check;
 import com.mowtiie.keyheimer.data.Secret;
 
 import org.json.JSONArray;
@@ -34,6 +35,8 @@ public final class BackupManager {
     private static final int MIN_ITERATIONS = 10_000;
     private static final int MAX_ITERATIONS = 2_000_000;
     private static final int HASH_BYTES = 32;
+    public static final int MAX_HISTORY = 100;
+    private static final int MAX_MULTIPLIER = 8;
 
     private BackupManager() {
     }
@@ -127,6 +130,16 @@ public final class BackupManager {
         object.put("successCount", secret.getSuccessCount());
         object.put("failCount", secret.getFailCount());
         object.put("active", secret.isActive());
+        object.put("growInterval", secret.isGrowInterval());
+        object.put("multiplier", secret.getMultiplier());
+        object.put("dueAt", secret.getDueAt() == null ? JSONObject.NULL : secret.getDueAt());
+        JSONArray history = new JSONArray();
+        for (Check check : secret.getHistory()) {
+            history.put(new JSONObject()
+                    .put("checkedAt", check.getCheckedAt())
+                    .put("passed", check.isPassed()));
+        }
+        object.put("history", history);
         return object;
     }
 
@@ -147,8 +160,32 @@ public final class BackupManager {
         secret.setSuccessCount(object.optInt("successCount", 0));
         secret.setFailCount(object.optInt("failCount", 0));
         secret.setActive(object.getBoolean("active"));
+        // Added in 1.3: absent from older backups.
+        secret.setGrowInterval(object.optBoolean("growInterval", false));
+        secret.setMultiplier(object.optInt("multiplier", 1));
+        secret.setDueAt(object.isNull("dueAt") ? null : object.getLong("dueAt"));
+        secret.setHistory(historyFromJson(object.optJSONArray("history")));
         validate(secret);
         return secret;
+    }
+
+    private static List<Check> historyFromJson(JSONArray array) throws JSONException {
+        List<Check> history = new ArrayList<>();
+        if (array == null) {
+            return history;
+        }
+        if (array.length() > MAX_HISTORY) {
+            throw new JSONException("History too long");
+        }
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject check = array.getJSONObject(i);
+            long checkedAt = check.getLong("checkedAt");
+            if (checkedAt < 0) {
+                throw new JSONException("Invalid check time");
+            }
+            history.add(new Check(checkedAt, check.getBoolean("passed")));
+        }
+        return history;
     }
 
     private static void validate(Secret secret) throws JSONException {
@@ -182,6 +219,13 @@ public final class BackupManager {
         }
         if (secret.getSuccessCount() < 0 || secret.getFailCount() < 0) {
             throw new JSONException("Invalid counters");
+        }
+        int multiplier = secret.getMultiplier();
+        if (multiplier < 1 || multiplier > MAX_MULTIPLIER || Integer.bitCount(multiplier) != 1) {
+            throw new JSONException("Invalid multiplier");
+        }
+        if (secret.getDueAt() != null && secret.getDueAt() < 0) {
+            throw new JSONException("Invalid due time");
         }
     }
 }
