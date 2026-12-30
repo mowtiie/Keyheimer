@@ -1,7 +1,5 @@
 package com.mowtiie.keyheimer.data;
 
-import com.mowtiie.keyheimer.util.Growth;
-
 import java.util.ArrayList;
 import java.util.List;
 
@@ -30,8 +28,6 @@ public class Secret {
     private long updatedAt;
     private int reminderHour;
     private int reminderMinute;
-    private boolean growInterval;
-    private int multiplier = 1;
     private Long dueAt;
     // Only filled where the history travels with the secret: backups, and undoing a delete.
     private List<Check> history = new ArrayList<>();
@@ -44,27 +40,9 @@ public class Secret {
         Secret copy = new Secret(id, name, salt, hash, iterations, hint, intervalValue, intervalUnit,
                 nextTriggerAt, lastVerifiedAt, successCount, failCount, active,
                 createdAt, updatedAt, reminderHour, reminderMinute);
-        copy.growInterval = growInterval;
-        copy.multiplier = multiplier;
         copy.dueAt = dueAt;
         copy.history = new ArrayList<>(history);
         return copy;
-    }
-
-    public boolean isGrowInterval() {
-        return growInterval;
-    }
-
-    public void setGrowInterval(boolean growInterval) {
-        this.growInterval = growInterval;
-    }
-
-    public int getMultiplier() {
-        return multiplier;
-    }
-
-    public void setMultiplier(int multiplier) {
-        this.multiplier = multiplier;
     }
 
     /** When the unanswered reminder fired, or null if nothing is waiting. */
@@ -74,11 +52,6 @@ public class Secret {
 
     public void setDueAt(Long dueAt) {
         this.dueAt = dueAt;
-    }
-
-    /** The interval reminders are actually spaced by: the chosen one, grown if growth is on. */
-    public int getEffectiveInterval() {
-        return Growth.effectiveInterval(intervalValue, intervalUnit, growInterval ? multiplier : 1);
     }
 
     /** A reminder went off and hasn't been answered with a passed check. */

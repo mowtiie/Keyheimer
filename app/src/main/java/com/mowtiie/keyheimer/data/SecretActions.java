@@ -4,7 +4,6 @@ import android.content.Context;
 
 import com.mowtiie.keyheimer.scheduling.NotificationHelper;
 import com.mowtiie.keyheimer.scheduling.ReminderScheduler;
-import com.mowtiie.keyheimer.util.Growth;
 import com.mowtiie.keyheimer.util.IntervalConverter;
 
 import java.util.List;
@@ -73,8 +72,6 @@ public final class SecretActions {
         if (secret == null) {
             return;
         }
-        // Resuming restarts the schedule, so growth starts over too.
-        secret.setMultiplier(1);
         dao.activate(id, nextFromNow(secret));
         syncAlarm(dao.getById(id));
     }
@@ -84,25 +81,13 @@ public final class SecretActions {
         if (secret == null) {
             return;
         }
-        Long dueAt = secret.getDueAt();
-        secret.setMultiplier(Growth.multiplierAfterPass(secret.isGrowInterval(), secret.getMultiplier(),
-                dueAt != null, dueAt != null && dao.hasMissSince(id, dueAt)));
-        dao.recordSuccess(id, nextFromNow(secret), secret.getMultiplier());
+        dao.recordSuccess(id, nextFromNow(secret));
         NotificationHelper.cancelReminder(context, id);
         syncAlarm(dao.getById(id));
     }
 
-    /** A miss takes a grown interval back to the chosen one, and never moves the next check later. */
     public void recordMiss(String id) {
         dao.recordFailure(id);
-        Secret secret = dao.getById(id);
-        if (secret == null || secret.getMultiplier() == 1) {
-            return;
-        }
-        secret.setMultiplier(1);
-        secret.setNextTriggerAt(Math.min(secret.getNextTriggerAt(), nextFromNow(secret)));
-        dao.resetGrowth(id, secret.getNextTriggerAt());
-        syncAlarm(secret);
     }
 
     /** Called when a secret's alarm goes off. */
@@ -113,7 +98,7 @@ public final class SecretActions {
         }
         long next = IntervalConverter.computeNextAfterFire(
                 secret.getNextTriggerAt(), System.currentTimeMillis(),
-                secret.getEffectiveInterval(), secret.getIntervalUnit(),
+                secret.getIntervalValue(), secret.getIntervalUnit(),
                 secret.getReminderHour(), secret.getReminderMinute());
         secret.setNextTriggerAt(next);
         dao.updateNextTrigger(id, next);
@@ -162,7 +147,7 @@ public final class SecretActions {
 
     private static long nextFromNow(Secret secret) {
         return IntervalConverter.computeNextTriggerAt(
-                secret.getEffectiveInterval(), secret.getIntervalUnit(),
+                secret.getIntervalValue(), secret.getIntervalUnit(),
                 secret.getReminderHour(), secret.getReminderMinute());
     }
 }

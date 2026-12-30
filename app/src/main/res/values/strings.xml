@@ -191,6 +191,4 @@
     <string name="check_passed">Remembered</string>
     <string name="check_missed">Missed</string>
     <string name="label_due">Due</string>
-    <string name="field_grow_interval">Grow the interval</string>
-    <string name="field_grow_interval_description">Doubles each time you pass a due check, up to 8 times as long. A miss starts it over.</string>
 </resources>

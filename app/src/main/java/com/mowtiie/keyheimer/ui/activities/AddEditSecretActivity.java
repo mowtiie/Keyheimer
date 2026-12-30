@@ -29,7 +29,6 @@ import com.mowtiie.keyheimer.data.SecretActions;
 import com.mowtiie.keyheimer.ui.DateText;
 import com.mowtiie.keyheimer.ui.Views;
 import com.mowtiie.keyheimer.util.AppExecutors;
-import com.mowtiie.keyheimer.util.Growth;
 import com.mowtiie.keyheimer.util.HashUtil;
 import com.mowtiie.keyheimer.util.HintCheck;
 import com.mowtiie.keyheimer.util.IntervalConverter;
@@ -116,7 +115,6 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 new Intent(this, HistoryActivity.class)
                         .putExtra(HistoryActivity.EXTRA_SECRET_ID, secretId)));
         binding.switchActive.setOnCheckedChangeListener((button, checked) -> onFormChanged());
-        binding.switchGrow.setOnCheckedChangeListener((button, checked) -> onFormChanged());
 
         // A picker open during rotation is restored without its listener.
         Fragment openPicker = getSupportFragmentManager().findFragmentByTag(TIME_PICKER_TAG);
@@ -224,11 +222,8 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         if (!binding.switchActive.isChecked()) {
             preview = getString(R.string.reminders_paused);
         } else if (IntervalConverter.isValidInterval(value, unit)) {
-            boolean grows = binding.switchGrow.isChecked();
-            long next = needsNewTime(value, unit, true, grows)
-                    ? IntervalConverter.computeNextTriggerAt(
-                            Growth.effectiveInterval(value, unit, multiplierFor(value, unit, true, grows)),
-                            unit, selectedHour, selectedMinute)
+            long next = scheduleChanged(value, unit, true)
+                    ? IntervalConverter.computeNextTriggerAt(value, unit, selectedHour, selectedMinute)
                     : existingSecret.getNextTriggerAt();
             preview = DateText.nextCheck(this, next);
         }
@@ -245,22 +240,11 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 || (!existingSecret.isActive() && active);
     }
 
-    /** A changed schedule starts growth over; so does turning growth off. */
-    private int multiplierFor(int intervalValue, Secret.IntervalUnit unit, boolean active, boolean grows) {
-        return !grows || scheduleChanged(intervalValue, unit, active) ? 1 : existingSecret.getMultiplier();
-    }
-
-    private boolean needsNewTime(int intervalValue, Secret.IntervalUnit unit, boolean active, boolean grows) {
-        return scheduleChanged(intervalValue, unit, active)
-                || Growth.effectiveInterval(intervalValue, unit, multiplierFor(intervalValue, unit, active, grows))
-                != existingSecret.getEffectiveInterval();
-    }
-
     private boolean hasUnsavedChanges() {
         boolean typedPassphrase = binding.inputPassphrase.length() > 0
                 || binding.inputConfirmPassphrase.length() > 0;
         if (!editMode) {
-            return typedPassphrase || binding.switchGrow.isChecked() || binding.inputName.length() > 0 || binding.inputHint.length() > 0
+            return typedPassphrase || binding.inputName.length() > 0 || binding.inputHint.length() > 0
                     || binding.inputIntervalValue.length() > 0;
         }
         if (existingSecret == null) {
@@ -274,8 +258,7 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 || INTERVAL_UNITS[selectedUnit] != existingSecret.getIntervalUnit()
                 || selectedHour != existingSecret.getReminderHour()
                 || selectedMinute != existingSecret.getReminderMinute()
-                || binding.switchActive.isChecked() != existingSecret.isActive()
-                || binding.switchGrow.isChecked() != existingSecret.isGrowInterval();
+                || binding.switchActive.isChecked() != existingSecret.isActive();
     }
 
     private void confirmDiscard() {
@@ -307,7 +290,6 @@ public class AddEditSecretActivity extends KeyheimerActivity {
             selectedMinute = secret.getReminderMinute();
             updateTimeDisplay();
             binding.switchActive.setChecked(secret.isActive());
-            binding.switchGrow.setChecked(secret.isGrowInterval());
         } else {
             updateTimeDisplay();
         }
@@ -406,9 +388,7 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         }
 
         boolean active = binding.switchActive.isChecked();
-        boolean grows = binding.switchGrow.isChecked();
-        boolean rescheduled = needsNewTime(intervalValue, intervalUnit, active, grows);
-        int multiplier = multiplierFor(intervalValue, intervalUnit, active, grows);
+        boolean rescheduled = scheduleChanged(intervalValue, intervalUnit, active);
         Secret secret = existingSecret != null ? existingSecret.copy() : new Secret();
         if (existingSecret == null) {
             secret.setId(UUID.randomUUID().toString());
@@ -418,13 +398,11 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         secret.setIntervalValue(intervalValue);
         secret.setIntervalUnit(intervalUnit);
         secret.setActive(active);
-        secret.setGrowInterval(grows);
-        secret.setMultiplier(multiplier);
         secret.setReminderHour(selectedHour);
         secret.setReminderMinute(selectedMinute);
         if (rescheduled) {
             secret.setNextTriggerAt(IntervalConverter.computeNextTriggerAt(
-                    secret.getEffectiveInterval(), intervalUnit, selectedHour, selectedMinute));
+                    intervalValue, intervalUnit, selectedHour, selectedMinute));
             secret.setDueAt(null);
         }
 
@@ -475,7 +453,6 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         edited.setFailCount(current.getFailCount());
         if (!rescheduled) {
             edited.setNextTriggerAt(current.getNextTriggerAt());
-            edited.setMultiplier(current.getMultiplier());
             edited.setDueAt(current.getDueAt());
         }
     }

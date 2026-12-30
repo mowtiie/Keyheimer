@@ -68,7 +68,7 @@ public class SecretAdapter extends RecyclerView.Adapter<SecretAdapter.SecretView
                         && a.isActive() == b.isActive()
                         && a.isDue() == b.isDue()
                         && a.getName().equals(b.getName())
-                        && a.getEffectiveInterval() == b.getEffectiveInterval()
+                        && a.getIntervalValue() == b.getIntervalValue()
                         && a.getIntervalUnit() == b.getIntervalUnit();
             }
         });
@@ -123,7 +123,7 @@ public class SecretAdapter extends RecyclerView.Adapter<SecretAdapter.SecretView
                 return context.getString(R.string.field_secret_paused);
             }
             String interval = context.getResources().getQuantityString(
-                    intervalPluralsRes(secret.getIntervalUnit()), secret.getEffectiveInterval(), secret.getEffectiveInterval());
+                    intervalPluralsRes(secret.getIntervalUnit()), secret.getIntervalValue(), secret.getIntervalValue());
             CharSequence relative = DateUtils.getRelativeTimeSpanString(
                     secret.getNextTriggerAt(), System.currentTimeMillis(),
                     DateUtils.MINUTE_IN_MILLIS, DateUtils.FORMAT_ABBREV_RELATIVE);

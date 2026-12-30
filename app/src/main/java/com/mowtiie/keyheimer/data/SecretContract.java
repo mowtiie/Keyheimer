@@ -25,6 +25,7 @@ public final class SecretContract {
     public static final String COLUMN_REMINDER_HOUR = "reminder_hour";
     public static final String COLUMN_REMINDER_MINUTE = "reminder_minute";
 
+    // These two are in schema version 2 but unused: growing intervals was dropped before 1.3 shipped.
     public static final String COLUMN_GROW_INTERVAL = "grow_interval";
     public static final String COLUMN_MULTIPLIER = "multiplier";
     public static final String COLUMN_DUE_AT = "due_at";

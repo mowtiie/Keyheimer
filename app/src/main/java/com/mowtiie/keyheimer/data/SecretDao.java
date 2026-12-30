@@ -66,7 +66,7 @@ public class SecretDao {
             secret.setIntervalValue(IntervalConverter.clampInterval(
                     secret.getIntervalValue(), secret.getIntervalUnit()));
             secret.setNextTriggerAt(IntervalConverter.computeNextTriggerAt(
-                    secret.getEffectiveInterval(), secret.getIntervalUnit(),
+                    secret.getIntervalValue(), secret.getIntervalUnit(),
                     secret.getReminderHour(), secret.getReminderMinute()));
             update(secret);
             repaired.add(secret);
@@ -107,7 +107,7 @@ public class SecretDao {
         return results;
     }
 
-    public void recordSuccess(String id, long newNextTriggerAt, int multiplier) {
+    public void recordSuccess(String id, long newNextTriggerAt) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         long now = System.currentTimeMillis();
         db.beginTransaction();
@@ -116,9 +116,8 @@ public class SecretDao {
                             + COLUMN_SUCCESS_COUNT + " = " + COLUMN_SUCCESS_COUNT + " + 1, "
                             + COLUMN_LAST_VERIFIED_AT + " = ?, "
                             + COLUMN_NEXT_TRIGGER_AT + " = ?, "
-                            + COLUMN_DUE_AT + " = NULL, "
-                            + COLUMN_MULTIPLIER + " = ? WHERE " + COLUMN_ID + " = ?",
-                    new Object[]{now, newNextTriggerAt, multiplier, id});
+                            + COLUMN_DUE_AT + " = NULL WHERE " + COLUMN_ID + " = ?",
+                    new Object[]{now, newNextTriggerAt, id});
             addCheck(db, id, new Check(now, true));
             db.setTransactionSuccessful();
         } finally {
@@ -227,33 +226,12 @@ public class SecretDao {
         db.update(TABLE_NAME, values, COLUMN_ID + " = ? AND " + COLUMN_DUE_AT + " IS NULL", new String[]{id});
     }
 
-    public void resetGrowth(String id, long nextTriggerAt) {
-        SQLiteDatabase db = dbHelper.getWritableDatabase();
-        ContentValues values = new ContentValues();
-        values.put(COLUMN_MULTIPLIER, 1);
-        values.put(COLUMN_NEXT_TRIGGER_AT, nextTriggerAt);
-        db.update(TABLE_NAME, values, COLUMN_ID + " = ?", new String[]{id});
-    }
-
-    public boolean hasMissSince(String secretId, long since) {
-        SQLiteDatabase db = dbHelper.getReadableDatabase();
-        try (Cursor cursor = db.query(
-                CHECKS_TABLE_NAME, new String[]{CHECKS_COLUMN_ID},
-                CHECKS_COLUMN_SECRET_ID + " = ? AND " + CHECKS_COLUMN_PASSED + " = 0 AND "
-                        + CHECKS_COLUMN_CHECKED_AT + " >= ?",
-                new String[]{secretId, String.valueOf(since)},
-                null, null, null, "1")) {
-            return cursor.moveToFirst();
-        }
-    }
-
     public void activate(String id, long nextTriggerAt) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(COLUMN_IS_ACTIVE, 1);
         values.put(COLUMN_NEXT_TRIGGER_AT, nextTriggerAt);
         values.putNull(COLUMN_DUE_AT);
-        values.put(COLUMN_MULTIPLIER, 1);
         db.update(TABLE_NAME, values, COLUMN_ID + " = ?", new String[]{id});
     }
 
@@ -287,8 +265,6 @@ public class SecretDao {
         values.put(COLUMN_UPDATED_AT, secret.getUpdatedAt());
         values.put(COLUMN_REMINDER_HOUR, secret.getReminderHour());
         values.put(COLUMN_REMINDER_MINUTE, secret.getReminderMinute());
-        values.put(COLUMN_GROW_INTERVAL, secret.isGrowInterval() ? 1 : 0);
-        values.put(COLUMN_MULTIPLIER, secret.getMultiplier());
         if (secret.getDueAt() != null) {
             values.put(COLUMN_DUE_AT, secret.getDueAt());
         } else {
@@ -320,8 +296,6 @@ public class SecretDao {
         secret.setUpdatedAt(cursor.getLong(cursor.getColumnIndexOrThrow(COLUMN_UPDATED_AT)));
         secret.setReminderHour(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_REMINDER_HOUR)));
         secret.setReminderMinute(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_REMINDER_MINUTE)));
-        secret.setGrowInterval(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_GROW_INTERVAL)) != 0);
-        secret.setMultiplier(cursor.getInt(cursor.getColumnIndexOrThrow(COLUMN_MULTIPLIER)));
         int dueIndex = cursor.getColumnIndexOrThrow(COLUMN_DUE_AT);
         secret.setDueAt(cursor.isNull(dueIndex) ? null : cursor.getLong(dueIndex));
         return secret;

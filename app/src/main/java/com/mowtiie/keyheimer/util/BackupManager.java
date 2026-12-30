@@ -130,8 +130,6 @@ public final class BackupManager {
         object.put("successCount", secret.getSuccessCount());
         object.put("failCount", secret.getFailCount());
         object.put("active", secret.isActive());
-        object.put("growInterval", secret.isGrowInterval());
-        object.put("multiplier", secret.getMultiplier());
         object.put("dueAt", secret.getDueAt() == null ? JSONObject.NULL : secret.getDueAt());
         JSONArray history = new JSONArray();
         for (Check check : secret.getHistory()) {
@@ -161,8 +159,6 @@ public final class BackupManager {
         secret.setFailCount(object.optInt("failCount", 0));
         secret.setActive(object.getBoolean("active"));
         // Added in 1.3: absent from older backups.
-        secret.setGrowInterval(object.optBoolean("growInterval", false));
-        secret.setMultiplier(object.optInt("multiplier", 1));
         secret.setDueAt(object.isNull("dueAt") ? null : object.getLong("dueAt"));
         secret.setHistory(historyFromJson(object.optJSONArray("history")));
         validate(secret);
@@ -224,10 +220,6 @@ public final class BackupManager {
         }
         if (secret.getSuccessCount() < 0 || secret.getFailCount() < 0) {
             throw new JSONException("Invalid counters");
-        }
-        int multiplier = secret.getMultiplier();
-        if (multiplier < 1 || multiplier > Growth.MAX_MULTIPLIER || Integer.bitCount(multiplier) != 1) {
-            throw new JSONException("Invalid multiplier");
         }
         if (secret.getDueAt() != null && secret.getDueAt() < 0) {
             throw new JSONException("Invalid due time");

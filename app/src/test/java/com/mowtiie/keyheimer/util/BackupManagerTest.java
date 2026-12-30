@@ -83,17 +83,13 @@ public class BackupManagerTest {
     }
 
     @Test
-    public void roundTrip_keepsGrowthDueAndHistory() throws Exception {
+    public void roundTrip_keepsDueAndHistory() throws Exception {
         Secret original = secret();
-        original.setGrowInterval(true);
-        original.setMultiplier(4);
         original.setDueAt(1_750_000_000_000L);
         original.setHistory(java.util.Arrays.asList(new Check(1L, false), new Check(2L, true)));
 
         Secret imported = importFrom(export(original)).get(0);
 
-        assertTrue(imported.isGrowInterval());
-        assertEquals(4, imported.getMultiplier());
         assertEquals(Long.valueOf(1_750_000_000_000L), imported.getDueAt());
         assertEquals(2, imported.getHistory().size());
         assertEquals(1L, imported.getHistory().get(0).getCheckedAt());
@@ -106,14 +102,12 @@ public class BackupManagerTest {
         org.json.JSONObject root = new org.json.JSONObject(
                 new String(export(secret()), StandardCharsets.UTF_8));
         org.json.JSONObject old = root.getJSONArray("secrets").getJSONObject(0);
-        for (String key : new String[]{"growInterval", "multiplier", "dueAt", "history"}) {
+        for (String key : new String[]{"dueAt", "history"}) {
             old.remove(key);
         }
 
         Secret imported = importFrom(root.toString()).get(0);
 
-        assertFalse(imported.isGrowInterval());
-        assertEquals(1, imported.getMultiplier());
         assertNull(imported.getDueAt());
         assertTrue(imported.getHistory().isEmpty());
     }
@@ -128,17 +122,6 @@ public class BackupManagerTest {
 
         assertEquals(200, imported.getName().length());
         assertEquals(1000, imported.getHint().length());
-    }
-
-    @Test
-    public void import_rejectsAnImpossibleMultiplier() throws Exception {
-        for (int multiplier : new int[]{0, 3, 16, -8}) {
-            Secret bad = secret();
-            bad.setMultiplier(multiplier);
-            byte[] json = export(bad);
-
-            assertThrows(JSONException.class, () -> importFrom(json));
-        }
     }
 
     @Test
