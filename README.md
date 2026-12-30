@@ -13,7 +13,7 @@ Keyheimer is a simple, open-source app that helps you actually remember the mast
 ## Features
 
 * **Hash-Only, By Design:** Passphrases are never stored in plaintext or in any recoverable form. Only a salted PBKDF2 hash is kept, the same way a real authentication system verifies a password. There is no "reveal" option, because there is nothing stored that could be revealed.
-* **Flexible Reminders:** Set any interval in days, weeks, or months, and the exact time of day you want to be reminded. The interval can grow as you keep passing checks.
+* **Flexible Reminders:** Set any interval in days, weeks, or months, and the exact time of day you want to be reminded.
 * **Recall, Not Autofill:** Tapping a reminder, or "Verify now" from the list, opens a quick passphrase check. Get it right and the next reminder is scheduled. Get it wrong and you are told plainly, with a hint if you ask for it and a way to set a new passphrase if you are stuck.
 * **Check History:** See when you remembered each passphrase and when you missed it. Unanswered reminders are marked as due.
 * **App Lock:** Protect the app with your phone's screen lock, and choose how soon it locks again.
@@ -105,6 +105,10 @@ Good signature from "Mowtiie <mowtiie.dev@gmail.com>"
 ## Mapping Files
 
 Each release on GitHub includes a `mapping-<version>.txt` file alongside the APK. This file is needed to deobfuscate stack traces from crash reports. Match the file to the version shown in the crash report header and use it with `retrace` from the Android SDK.
+
+## Privacy
+
+See the [privacy policy](PRIVACY.md).
 
 ## License
 

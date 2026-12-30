@@ -192,4 +192,6 @@
     <string name="check_missed">Missed</string>
     <string name="label_due">Due</string>
     <string name="tooltip_lock_now">Lock now</string>
+    <string name="preference_app_privacy_title">Privacy policy</string>
+    <string name="preference_app_privacy_summary">What stays on your device</string>
 </resources>

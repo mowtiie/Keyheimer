@@ -10,18 +10,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Check history: each secret keeps its last 100 checks, starting with this version.
-- Growing intervals: optionally double the time between reminders each time you pass a due check, up to 8 times as long.
 - Secrets whose reminder you haven't answered are marked Due and listed first.
 - Backups can be protected with a password. Version 1.2 can't open a protected backup.
 - A warning on the list when notifications or exact alarms are blocked, with a button to fix it.
 - A preview of the next check date while you add or edit a secret.
+- A privacy policy, linked from Settings under About.
 
 ### Changed
 
 - App lock now uses your phone's screen lock instead of a separate app password. If you had a lock and your phone has no screen lock, the app lock is turned off and you are told.
 - The check sheet hides the hint until you ask for it, shows when the next check is, and stays open until you close it.
-- Adding and editing a secret has a new layout, a Save button and a warning before discarding changes.
+- Adding and editing a secret has a new layout and a warning before discarding changes.
 - About is part of Settings, and Settings has its own toolbar button.
+- "Lock" is a button above Add instead of a menu item.
 - A hint that contains the passphrase is no longer accepted, and passphrase fields no longer offer autofill.
 
 ### Fixed
