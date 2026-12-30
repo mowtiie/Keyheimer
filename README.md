@@ -1,38 +1,53 @@
 <div align="center">
 
-<img width="" src="metadata/en-US/images/icon.png"  width=160 height=160  align="center">
+<img src="metadata/en-US/images/icon.png" alt="Keyheimer icon" width="160" height="160">
 
 # Keyheimer
 
 **Never forget the passphrase that protects everything else.**
 
-Keyheimer is a simple, open-source app that helps you actually remember the master passphrases guarding your password manager and encrypted backups. It works by scheduling recall checks, not by storing your passphrases in any recoverable form. There is no account, no server, and nothing saved that could ever be read back to you or anyone else.
+Keyheimer is a free, open-source Android app that helps you remember the master passphrases guarding your password manager and encrypted backups. It asks you to recall them on a schedule you choose and keeps only salted hashes, so there is nothing to read back. There is no account and no server, and the app has no internet permission.
+
+![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)
 
 </div>
 
 ## Features
 
-* **Hash-Only, By Design:** Passphrases are never stored in plaintext or in any recoverable form. Only a salted PBKDF2 hash is kept, the same way a real authentication system verifies a password. There is no "reveal" option, because there is nothing stored that could be revealed.
-* **Flexible Reminders:** Set any interval in days, weeks, or months, and the exact time of day you want to be reminded.
-* **Recall, Not Autofill:** Tapping a reminder, or "Verify now" from the list, opens a quick passphrase check. Get it right and the next reminder is scheduled. Get it wrong and you are told plainly, with a hint if you ask for it and a way to set a new passphrase if you are stuck.
-* **Check History:** See when you remembered each passphrase and when you missed it. Unanswered reminders are marked as due.
-* **App Lock:** Protect the app with your phone's screen lock, and choose how soon it locks again.
-* **Security Screen:** Screenshots and screen recording are blocked by default, including on the passphrase check. You can turn this off in settings.
-* **Backup and Restore:** Export your secrets to a file and import them again later, optionally protected with a password. Backups never contain passphrases, but an unprotected one can be read by anyone who has it.
-* **Fully Offline:** Keyheimer requests no internet permission at all, so it is architecturally incapable of sending your data anywhere. You can verify this yourself in your system's app settings.
+* **Hash-only, by design:** Passphrases are never stored in plaintext or in any recoverable form. Only a salted PBKDF2 hash is kept, the same way a real authentication system verifies a password. There is no "reveal" option, because there is nothing stored that could be revealed.
+* **Flexible reminders:** Set any interval in days, weeks, or months, and the exact time of day you want to be reminded.
+* **Recall, not autofill:** Tapping a reminder, or "Verify now" from the list, opens a quick passphrase check. Get it right and the next reminder is scheduled. Get it wrong and you are told plainly, with a hint if you ask for it and a way to set a new passphrase if you are stuck.
+* **Check history:** See when you remembered each passphrase and when you missed it. Unanswered reminders are marked as due.
+* **App lock:** Protect the app with your phone's screen lock, and choose how soon it locks again.
+* **Security screen:** Screenshots and screen recording are blocked by default, including on the passphrase check. You can turn this off in settings.
+* **Backup and restore:** Export your secrets to a file and import them again later, optionally protected with a password. Backups never contain passphrases, but an unprotected one can be read by anyone who has it.
+* **Fully offline:** Keyheimer requests no internet permission at all, so it is architecturally incapable of sending your data anywhere. You can verify this yourself in your system's app settings.
+* **Looks the way you like:** light and dark themes, contrast levels, and optional wallpaper colors.
 
 ## Screenshots
 
-<div align="center">
-	<div>
-	  <img src="metadata/en-US/images/screenshots/screenshot1.jpg" width="30%" />
-    <img src="metadata/en-US/images/screenshots/screenshot2.jpg" width="30%" />
-    <img src="metadata/en-US/images/screenshots/screenshot3.jpg" width="30%" />
-	  <img src="metadata/en-US/images/screenshots/screenshot4.jpg" width="30%" />
-    <img src="metadata/en-US/images/screenshots/screenshot5.jpg" width="30%" />
-    <img src="metadata/en-US/images/screenshots/screenshot6.jpg" width="30%" />
-	</div>
-</div>
+<p align="center">
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-1.jpg"><img width="200" alt="The secrets list, with one check due" src="metadata/en-US/images/phoneScreenshots/screenshot-1.jpg"></a>
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-2.jpg"><img width="200" alt="Typing a passphrase from memory" src="metadata/en-US/images/phoneScreenshots/screenshot-2.jpg"></a>
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-3.jpg"><img width="200" alt="A passed check and the next date" src="metadata/en-US/images/phoneScreenshots/screenshot-3.jpg"></a>
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-4.jpg"><img width="200" alt="Setting the reminder schedule" src="metadata/en-US/images/phoneScreenshots/screenshot-4.jpg"></a>
+</p>
+
+<p align="center">
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-5.jpg"><img width="200" alt="Check history" src="metadata/en-US/images/phoneScreenshots/screenshot-5.jpg"></a>
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-6.jpg"><img width="200" alt="The app lock screen" src="metadata/en-US/images/phoneScreenshots/screenshot-6.jpg"></a>
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-7.jpg"><img width="200" alt="Protecting a backup with a password" src="metadata/en-US/images/phoneScreenshots/screenshot-7.jpg"></a>
+  <a href="metadata/en-US/images/phoneScreenshots/screenshot-8.jpg"><img width="200" alt="Dark theme" src="metadata/en-US/images/phoneScreenshots/screenshot-8.jpg"></a>
+</p>
+
+## Getting started
+
+You need Android 10 or later.
+
+1. Download the latest `.apk` from the [Releases](https://github.com/mowtiie/Keyheimer/releases) page and install it.
+2. Tap the add button, name the secret, type the passphrase twice and choose how often to be asked. A hint is optional.
+3. Allow notifications so reminders can reach you.
+4. When a reminder arrives, tap it and type the passphrase from memory.
 
 ## Verification
 
@@ -112,5 +127,6 @@ See the [privacy policy](PRIVACY.md).
 
 ## License
 
-This project is licensed under the GNU General Public License v3.0. See the
-[LICENSE](LICENSE) file for details.
+Keyheimer is licensed under the GNU General Public License v3.0. See the [LICENSE](LICENSE) file for details.
+
+Icons are [Material Symbols](https://github.com/google/material-design-icons) by Google, licensed under the Apache License 2.0.
