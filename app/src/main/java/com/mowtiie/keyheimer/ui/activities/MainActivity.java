@@ -310,6 +310,8 @@ public class MainActivity extends KeyheimerActivity implements SecretAdapter.Lis
                 secrets.sort((a, b) -> Long.compare(a.getCreatedAt(), b.getCreatedAt()));
                 break;
         }
+        // The sort is stable, so the chosen order still holds among the due and among the rest.
+        secrets.sort((a, b) -> Boolean.compare(b.isDue(), a.isDue()));
     }
 
     @Override

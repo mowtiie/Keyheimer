@@ -92,6 +92,7 @@ public final class SecretActions {
                 secret.getReminderHour(), secret.getReminderMinute());
         secret.setNextTriggerAt(next);
         dao.updateNextTrigger(id, next);
+        dao.markDue(id, System.currentTimeMillis());
         ReminderScheduler.scheduleReminder(context, secret);
         NotificationHelper.showReminder(context, secret);
     }

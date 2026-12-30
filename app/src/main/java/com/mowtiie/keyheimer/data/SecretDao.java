@@ -115,7 +115,8 @@ public class SecretDao {
             db.execSQL("UPDATE " + TABLE_NAME + " SET "
                             + COLUMN_SUCCESS_COUNT + " = " + COLUMN_SUCCESS_COUNT + " + 1, "
                             + COLUMN_LAST_VERIFIED_AT + " = ?, "
-                            + COLUMN_NEXT_TRIGGER_AT + " = ? WHERE " + COLUMN_ID + " = ?",
+                            + COLUMN_NEXT_TRIGGER_AT + " = ?, "
+                            + COLUMN_DUE_AT + " = NULL WHERE " + COLUMN_ID + " = ?",
                     new Object[]{now, newNextTriggerAt, id});
             addCheck(db, id, new Check(now, true));
             db.setTransactionSuccessful();
@@ -217,11 +218,20 @@ public class SecretDao {
         db.update(TABLE_NAME, values, COLUMN_ID + " = ?", new String[]{id});
     }
 
+    /** Keeps the earlier time if the last reminder is still unanswered. */
+    public void markDue(String id, long dueAt) {
+        SQLiteDatabase db = dbHelper.getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put(COLUMN_DUE_AT, dueAt);
+        db.update(TABLE_NAME, values, COLUMN_ID + " = ? AND " + COLUMN_DUE_AT + " IS NULL", new String[]{id});
+    }
+
     public void activate(String id, long nextTriggerAt) {
         SQLiteDatabase db = dbHelper.getWritableDatabase();
         ContentValues values = new ContentValues();
         values.put(COLUMN_IS_ACTIVE, 1);
         values.put(COLUMN_NEXT_TRIGGER_AT, nextTriggerAt);
+        values.putNull(COLUMN_DUE_AT);
         db.update(TABLE_NAME, values, COLUMN_ID + " = ?", new String[]{id});
     }
 

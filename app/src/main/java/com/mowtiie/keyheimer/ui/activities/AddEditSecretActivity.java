@@ -389,12 +389,13 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         if (rescheduled) {
             secret.setNextTriggerAt(IntervalConverter.computeNextTriggerAt(
                     intervalValue, intervalUnit, selectedHour, selectedMinute));
+            secret.setDueAt(null);
         }
 
         pendingId = secret.getId();
         pendingSince = System.currentTimeMillis();
         showSaving(true);
-        persistAndSchedule(secret, changingPassphrase ? passphrase : null);
+        persistAndSchedule(secret, changingPassphrase ? passphrase : null, rescheduled);
     }
 
     private void showSaving(boolean saving) {
@@ -402,7 +403,7 @@ public class AddEditSecretActivity extends KeyheimerActivity {
         invalidateOptionsMenu();
     }
 
-    private void persistAndSchedule(Secret secret, char[] passphrase) {
+    private void persistAndSchedule(Secret secret, char[] passphrase, boolean rescheduled) {
         Context appContext = getApplicationContext();
         AppExecutors.getInstance().diskIO().execute(() -> {
             if (passphrase != null) {
@@ -422,9 +423,26 @@ public class AddEditSecretActivity extends KeyheimerActivity {
                 });
                 return;
             }
+            if (editMode) {
+                keepCurrentProgress(secret, dao.getById(secret.getId()), rescheduled);
+            }
             boolean saved = new SecretActions(appContext).save(secret, !editMode);
             AppExecutors.getInstance().mainThread(() -> onSaveFinished(saved));
         });
+    }
+
+    /** A reminder or check may have happened since the form was loaded. */
+    private static void keepCurrentProgress(Secret edited, Secret current, boolean rescheduled) {
+        if (current == null) {
+            return;
+        }
+        edited.setLastVerifiedAt(current.getLastVerifiedAt());
+        edited.setSuccessCount(current.getSuccessCount());
+        edited.setFailCount(current.getFailCount());
+        if (!rescheduled) {
+            edited.setNextTriggerAt(current.getNextTriggerAt());
+            edited.setDueAt(current.getDueAt());
+        }
     }
 
     /** A save started before rotation is still queued ahead of this on the single disk thread. */

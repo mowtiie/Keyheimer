@@ -66,6 +66,7 @@ public class SecretAdapter extends RecyclerView.Adapter<SecretAdapter.SecretView
                         && a.getSuccessCount() == b.getSuccessCount()
                         && a.getFailCount() == b.getFailCount()
                         && a.isActive() == b.isActive()
+                        && a.isDue() == b.isDue()
                         && a.getName().equals(b.getName())
                         && a.getIntervalValue() == b.getIntervalValue()
                         && a.getIntervalUnit() == b.getIntervalUnit();
@@ -110,6 +111,7 @@ public class SecretAdapter extends RecyclerView.Adapter<SecretAdapter.SecretView
         void bind(Secret secret, Listener listener) {
             binding.textSecretName.setText(secret.getName());
             binding.textSecretSubtitle.setText(buildSubtitle(secret));
+            binding.textSecretDue.setVisibility(secret.isDue() ? View.VISIBLE : View.GONE);
             bindStats(secret);
             itemView.setOnClickListener(v -> listener.onSecretClicked(secret));
             binding.buttonVerifyNow.setOnClickListener(v -> listener.onVerifyNowClicked(secret));

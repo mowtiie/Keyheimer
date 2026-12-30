@@ -190,4 +190,5 @@
     <string name="empty_indicator_history">No checks recorded yet. History starts with version 1.3.</string>
     <string name="check_passed">Remembered</string>
     <string name="check_missed">Missed</string>
+    <string name="label_due">Due</string>
 </resources>

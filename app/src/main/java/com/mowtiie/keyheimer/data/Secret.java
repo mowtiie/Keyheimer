@@ -74,6 +74,11 @@ public class Secret {
         this.dueAt = dueAt;
     }
 
+    /** A reminder went off and hasn't been answered with a passed check. */
+    public boolean isDue() {
+        return active && dueAt != null;
+    }
+
     /** Oldest first. */
     public List<Check> getHistory() {
         return history;
