@@ -17,7 +17,8 @@
         android:theme="@style/Theme.Keyheimer" >
         <activity
             android:name=".ui.activities.HistoryActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:parentActivityName=".ui.activities.AddEditSecretActivity" />
         <activity
             android:name=".ui.activities.LockActivity"
             android:exported="false"

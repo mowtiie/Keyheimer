@@ -18,26 +18,27 @@ Internet access, accounts, sync, analytics, ads, storing or recovering passphras
 ## Architecture
 
 ```
-KeyheimerApp                 crash handler, lock timer (ProcessLifecycleOwner), interval repair
-ui/activities                KeyheimerActivity (base), Main, AddEditSecret, Lock, Settings, About
-ui/adapters, ui/dialogs      SecretAdapter, VerifySecretBottomSheet
-data                         Secret, SecretContract, SecretDbHelper, SecretDao
-scheduling                   ReminderScheduler, NotificationHelper, three receivers and AlarmReceiver
-util                         AppLockManager, HashUtil, BackupManager, IntervalConverter, crash, theme
+KeyheimerApp                 crash handler, lock timer (ProcessLifecycleOwner), lock migration, interval repair
+ui/activities                KeyheimerActivity (base), Main, AddEditSecret, History, Lock, Settings
+ui/adapters, ui/dialogs      SecretAdapter, CheckAdapter, VerifySecretBottomSheet, BackupPasswordDialog
+data                         Secret, Check, SecretContract, SecretDbHelper, SecretDao, SecretActions
+scheduling                   ReminderScheduler, NotificationHelper, AlarmReceiver and two other receivers
+util                         AppLockManager, SessionLock, LockMigration, HashUtil, BackupManager, BackupCrypto,
+                             IntervalConverter, Growth, HintCheck, crash, theme
 ```
 
-Screens call `SecretDao` directly. All database and hashing work runs on the single thread of `AppExecutors.diskIO()`, and results return through `AppExecutors.mainThread()`. There are no ViewModels or repositories.
+Screens read through `SecretDao`. Every change that also affects an alarm goes through `SecretActions`. All database and hashing work runs on the single thread of `AppExecutors.diskIO()`, and results return through `AppExecutors.mainThread()`. There are no ViewModels or repositories.
 
 ## Security model
 
 - A passphrase is stored only as a PBKDF2-HMAC-SHA256 hash: 16-byte random salt, 256-bit key, 600,000 iterations. Hashes made with fewer iterations are upgraded after the next successful check.
-- Passphrases and app lock passwords are handled as `char[]` and wiped after use.
-- The database is not encrypted. It holds names, hints, salts and hashes in app-private storage.
-- App lock is optional: a password of 6 characters or more, strong biometrics, or both. The password is hashed like a passphrase and kept in SharedPreferences. Biometrics gate the screen only; no key depends on them.
-- After 4 wrong app lock passwords the wait starts at 30 seconds and doubles up to 15 minutes. It uses the wall clock.
-- The app locks again after a chosen time in the background (default 1 minute), or never. "Lock" in the main menu locks at once.
+- Passphrases and backup passwords are handled as `char[]` and wiped after use. Passphrase fields don't allow autofill, and a hint that contains the passphrase is refused.
+- The database is not encrypted. It holds names, hints, salts, hashes and check history in app-private storage.
+- App lock is optional and uses the phone's screen lock (PIN, pattern, password, fingerprint or face) through `BiometricPrompt`. The app stores no lock password. It gates the screen only; no key depends on it. If the phone's screen lock is removed, the app opens without asking.
+- Turning the lock on or off needs authentication. 1.2's own lock password and biometric setting are deleted on upgrade: the lock stays on if the phone has a screen lock, and is otherwise turned off with a one-time message.
+- The app locks again after a chosen time in the background (default 1 minute), or never, measured with time since boot so changing the clock doesn't skip it. The lock icon in the toolbar locks at once.
 - The security screen setting (on by default) sets `FLAG_SECURE` on activities, dialogs and sheets.
-- After 3 failed checks of one passphrase, the check sheet offers "reset", which opens the edit screen where a new passphrase can be set without the old one.
+- After 3 failed checks of one passphrase, the check sheet offers "Set a new passphrase", which opens the edit screen where one can be set without the old one.
 - Cloud backup and device transfer are disabled.
 - A crash report (stack trace, app and device version) is saved in private storage and offered at the next start. It is never sent.
 
@@ -73,13 +74,22 @@ Import is treated as untrusted: at most 20,000,000 characters and 1000 secrets, 
 ## Scheduling
 
 - One alarm per active secret, exact when allowed and inexact otherwise.
-- When an alarm fires, the next time is counted from the scheduled time, so late delivery does not drift. A successful check counts from now. A failed check changes nothing.
+- When an alarm fires, the next time is counted from the scheduled time, so late delivery does not drift. The secret becomes due. A successful check counts from now.
 - Alarms are set again after a restart, an app update, a time zone change (which also realigns to the reminder time) and a change to the exact alarm permission.
 - The notification opens `MainActivity` on the check sheet and hides the secret's name on the lock screen.
+- While notifications or exact alarms are blocked, the list shows a banner with a button to fix it.
+
+## Due and growing intervals
+
+- A secret is due from the time its reminder fires until a check is passed or its schedule is restarted. Due secrets are labelled and listed first.
+- Growth is off by default. The interval used is the chosen one times 1, 2, 4 or 8, within the limits above.
+- Passing a due check doubles it, unless there was a miss since it became due. Checking early changes nothing.
+- A miss returns it to 1 and brings the next check closer if needed; it never moves it later.
+- Changing the interval, unit or time, turning growth off, or resuming a paused secret starts growth over.
 
 ## Navigation
 
-`MainActivity` (list, search, sort) opens `AddEditSecretActivity`, `SettingsActivity` and the check sheet. `SettingsActivity` opens `AboutActivity`. `KeyheimerActivity` opens `LockActivity` over any screen when a lock is due.
+`MainActivity` (list, search, sort) opens `AddEditSecretActivity`, `SettingsActivity` and the check sheet. `AddEditSecretActivity` opens `HistoryActivity`. `KeyheimerActivity` opens `LockActivity` over any screen when a lock is due.
 
 ## Permissions
 
