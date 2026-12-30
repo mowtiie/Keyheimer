@@ -33,6 +33,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The sort order is remembered.
 - Changing the phone's clock no longer skips the lock timeout.
 - Cancelling an export no longer leaves an empty file.
+- The reminder time picker no longer ignores your choice after the screen rotates.
+- A very long name or hint no longer makes a backup impossible to import.
 
 ## [1.2] - 2026-11-04
 
